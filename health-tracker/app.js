@@ -68,6 +68,15 @@ const TYPES = {
     ],
     series: [{ key: 'minutes', label: '運動時間' }],
   },
+  pain: {
+    label: '疼痛', icon: '🩹', unit: '分',
+    fields: [
+      { key: 'score', label: '疼痛分數（0–10）', unit: '分', min: 0, max: 10, step: 1, required: true },
+      { key: 'site', label: '部位', kind: 'text', placeholder: '例如：右膝、下背' },
+      { key: 'context', label: '什麼時候痛', kind: 'select', options: PAIN_CONTEXT },
+    ],
+    series: [{ key: 'score', label: '疼痛分數' }],
+  },
   mood: {
     label: '心情', icon: '🙂', unit: '分',
     fields: [{ key: 'score', label: '心情', kind: 'select', required: true, options: [
@@ -133,6 +142,7 @@ function assess(entry) {
     case 'glucose': return classifyGlucose(v.value, v.context);
     case 'temp': return classifyTemp(v.celsius);
     case 'heart': return classifyHeart(v.bpm);
+    case 'pain': return v.score >= 7 ? { level: 'warn', text: '重度' } : v.score >= 4 ? { level: 'warn', text: '中度' } : { level: 'ok', text: v.score ? '輕度' : '不痛' };
     case 'weight': {
       const bmi = calcBMI(v.weight);
       return bmi ? { ...classifyBMI(bmi), text: `BMI ${bmi.toFixed(1)} ${classifyBMI(bmi).text}` } : null;
@@ -190,6 +200,7 @@ function describe(entry) {
     case 'glucose': return `${v.value} mg/dL` + (v.context ? ` · ${GLUCOSE_CONTEXT[v.context]}` : '');
     case 'sleep': return `${fmtNum(v.hours)} 小時` + (v.quality ? ` · ${'★'.repeat(v.quality)}` : '');
     case 'exercise': return `${v.minutes} 分鐘` + (v.kind ? ` · ${v.kind}` : '');
+    case 'pain': return `${v.score} 分` + (v.site ? ` · ${v.site}` : '') + (v.context ? ` · ${Object.fromEntries(PAIN_CONTEXT)[v.context] || ''}` : '');
     case 'mood': return t.fields[0].options.find(([k]) => Number(k) === v.score)?.[1] ?? String(v.score);
     default: {
       const f = t.fields[0];
@@ -218,7 +229,7 @@ let currentView = 'home';
 function showView(name) {
   currentView = name;
   document.querySelectorAll('.view').forEach((v) => v.classList.toggle('active', v.id === `view-${name}`));
-  const tab = name === 'lab-edit' ? 'labs' : name;
+  const tab = name === 'lab-edit' ? 'labs' : name.startsWith('rh-') ? 'rehab' : name;
   document.querySelectorAll('.tabbar button').forEach((b) => b.classList.toggle('active', b.dataset.view === tab));
   window.scrollTo(0, 0);
   renderView();
@@ -236,6 +247,20 @@ function renderView() {
   if (currentView === 'advice') renderAdvice();
   if (currentView === 'history') renderHistory();
   if (currentView === 'settings') renderSettings();
+  if (currentView === 'rehab') renderRehab();
+  if (currentView === 'rh-plan') renderRehabPlan();
+  if (currentView === 'rh-report') renderRehabReport();
+  if (currentView === 'rh-check') renderRehabCheck();
+}
+
+/** 從通知或其他頁面開啟某一頁（必要時切換成員） */
+function openViewFor(view, profileId) {
+  if (view === 'advice') return openAdvice(null, profileId);
+  if (profileId && profileId !== local.currentProfileId && getById('profiles', profileId)) {
+    local.currentProfileId = profileId;
+    persistLocal();
+  }
+  showView(view);
 }
 
 /* ---------- 成員切換 ---------- */
@@ -262,6 +287,7 @@ function switchProfile(id) {
 
 /* ---------- 總覽 ---------- */
 function renderHome() {
+  renderHomeRehab();
   renderHomeBackup();
   renderHomeAdvice();
   renderHomeLab();
@@ -275,6 +301,7 @@ function renderHome() {
   const profile = currentProfile();
 
   for (const [type, t] of Object.entries(TYPES)) {
+    if (type === 'pain' && !entries.some((e) => e.type === 'pain')) continue; // 沒有在記錄疼痛的人不顯示
     const btn = document.createElement('button');
     btn.className = 'stat';
     btn.type = 'button';
@@ -1427,6 +1454,7 @@ function nativeReminderItems() {
       });
     }
   }
+  items.push(...rehabReminderItems(NATIVE_HORIZON_DAYS));
   // 系統對每個 App 的預約通知數量有上限（iOS 只保留最近 64 個），只排最近的；每月回顧一定保留
   const limit = Native.platform === 'ios' ? 60 : 120;
   items.sort((a, b) => a.at - b.at);
@@ -1468,7 +1496,7 @@ function renderHistory() {
   const list = $('#history');
   const filter = $('#h-filter').value;
   const items = [];
-  if (filter !== 'med' && filter !== 'lab') {
+  if (filter !== 'med' && filter !== 'lab' && filter !== 'rehab') {
     for (const e of myEntries()) if (!filter || e.type === filter) items.push({ kind: 'entry', at: new Date(e.time), e });
   }
   if (!filter || filter === 'lab') {
@@ -1477,6 +1505,9 @@ function renderHistory() {
   if (!filter || filter === 'med') {
     const meds = new Map(db.meds.map((m) => [m.id, m]));
     for (const d of mine('doses')) items.push({ kind: 'dose', at: new Date(d.status === 'taken' ? d.at : `${d.date}T${d.time}`), d, med: meds.get(d.medId) });
+  }
+  if (!filter || filter === 'rehab') {
+    for (const r of mine('rehab')) items.push({ kind: 'rehab', at: new Date(r.time), r });
   }
   items.sort((a, b) => b.at - a.at);
 
@@ -1494,6 +1525,7 @@ function renderHistory() {
       lastDay = dk;
     }
     if (item.kind === 'lab') { list.appendChild(labReportItem(item.r)); continue; }
+    if (item.kind === 'rehab') { list.appendChild(rehabHistoryItem(item.r)); continue; }
     const li = document.createElement('li');
     li.className = 'entry';
     if (item.kind === 'dose') {
@@ -1689,6 +1721,7 @@ function renderSettings() {
   renderSync();
   renderCloudBackup();
   renderStorageStatus();
+  renderTherapistSettings();
 }
 
 function download(filename, content, mime) {
@@ -2033,7 +2066,7 @@ async function init() {
     }
     Native.init({
       onTake: (id) => takeFromNotification(id),
-      onOpen: (view, profileId) => (view === 'advice' ? openAdvice(null, profileId) : showView(view)),
+      onOpen: openViewFor,
     });
     onDataChange(() => scheduleNativeReminders());
     scheduleNativeReminders(800);
@@ -2048,6 +2081,8 @@ async function init() {
   }
   $('#h-filter').add(new Option('💊 服藥', 'med'));
   $('#h-filter').add(new Option('🧪 檢驗報告', 'lab'));
+  $('#h-filter').add(new Option('🧘 復健（評估、治療、安全檢查）', 'rehab'));
+  bindRehab();
 
   document.querySelectorAll('.tabbar button').forEach((b) =>
     b.addEventListener('click', () => {
@@ -2222,8 +2257,17 @@ async function init() {
 
   // 從通知點「已服用」開啟 App 時
   const params = new URLSearchParams(location.search);
-  const initialView = { '#meds': 'meds', '#advice': 'advice', '#labs': 'labs' }[location.hash] || 'home';
+  const initialView = { '#meds': 'meds', '#advice': 'advice', '#labs': 'labs', '#rehab': 'rehab' }[location.hash] || 'home';
   showView(initialView);
+  // 治療師的計畫或個案的回報連結（資料在 # 後面）：讀取後從網址列移除
+  const openRehabHash = () => {
+    if (!parseRehabLink(location.hash)) return;
+    const hash = location.hash;
+    history.replaceState(null, '', location.pathname + location.search);
+    handleRehabLink(hash);
+  };
+  openRehabHash();
+  window.addEventListener('hashchange', openRehabHash);
   if (params.get('take')) {
     takeFromNotification(params.get('take'));
     history.replaceState(null, '', location.pathname + location.hash);
@@ -2234,20 +2278,23 @@ async function init() {
     navigator.serviceWorker.addEventListener('message', (e) => {
       if (e.data?.type === 'take-dose') takeFromNotification(e.data.doseId);
       if (e.data?.type === 'open-meds') showView('meds');
-      if (e.data?.type === 'open-view' && e.data.view === 'advice') openAdvice(null, e.data.profileId);
+      if (e.data?.type === 'open-view') openViewFor(e.data.view, e.data.profileId);
     });
   }
 
   // 服藥提醒：每 30 秒檢查一次；回到 App 時立即檢查並同步
+  const onRehabReminder = (msg) => { toast(`${msg.title}　${msg.body}`); if (currentView === 'home' || currentView === 'rehab') renderView(); };
   checkReminders(onInAppReminder);
-  setInterval(() => checkReminders(onInAppReminder), 30e3);
+  checkRehabReminders(onRehabReminder);
+  setInterval(() => { checkReminders(onInAppReminder); checkRehabReminders(onRehabReminder); }, 30e3);
   checkMonthlyReminder();
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible') return;
     scheduleNativeReminders(0); // 補上已響過的通知，維持未來 14 天的提醒
     checkReminders(onInAppReminder);
+    checkRehabReminders(onRehabReminder);
     checkMonthlyReminder();
-    if (currentView === 'home' || currentView === 'meds') renderView();
+    if (currentView === 'home' || currentView === 'meds' || currentView === 'rehab') renderView();
     Sync.schedule(0);
   });
   window.addEventListener('online', () => Sync.schedule(0));

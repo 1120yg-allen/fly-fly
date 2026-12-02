@@ -1,7 +1,7 @@
 'use strict';
 
 /* ---------- 資料層：多人、軟刪除、合併 ----------
- * 同步的資料（db）：profiles / entries / meds / doses，每筆紀錄都有 id 與 updatedAt（毫秒）。
+ * 同步的資料（db）：profiles / entries / meds / doses / exercises / exlogs / rehab，每筆紀錄都有 id 與 updatedAt（毫秒）。
  * 刪除時保留 { id, profileId, deleted: true, updatedAt } 的墓碑，讓刪除也能同步到其他裝置。
  * 只屬於這台裝置的設定（local）：目前成員、同步帳號金鑰、已通知過的提醒。
  *
@@ -15,7 +15,7 @@ const STORAGE_KEY = 'health-tracker:v2';
 const LEGACY_KEY = 'health-tracker:v1';
 const LOCAL_KEY = 'health-tracker:local';
 const PENDING_KEY = 'health-tracker:pending'; // 頁面關閉時尚未寫入 IndexedDB 的緊急副本
-const COLLECTIONS = ['profiles', 'entries', 'meds', 'doses'];
+const COLLECTIONS = ['profiles', 'entries', 'meds', 'doses', 'exercises', 'exlogs', 'rehab'];
 const AVATARS = ['🙂', '👩', '👨', '👵', '👴', '👧', '👦', '👶', '🐱', '🐶'];
 
 const DEFAULT_PROFILE = { height: null, goalWeight: null, waterGoal: 2000 };
@@ -186,7 +186,7 @@ async function storageEstimate() {
 }
 
 function emptyData() {
-  return { version: 2, profiles: [], entries: [], meds: [], doses: [] };
+  return { version: 2, profiles: [], entries: [], meds: [], doses: [], exercises: [], exlogs: [], rehab: [] };
 }
 
 function uid() {
@@ -199,6 +199,9 @@ const VALIDATORS = {
   entries: (r) => typeof r.type === 'string' && typeof r.time === 'string' && !isNaN(new Date(r.time)) && isObj(r.values),
   meds: (r) => typeof r.name === 'string' && Array.isArray(r.times) && Array.isArray(r.days),
   doses: (r) => typeof r.medId === 'string' && /^\d{4}-\d\d-\d\d$/.test(r.date) && /^\d\d:\d\d$/.test(r.time),
+  exercises: (r) => typeof r.name === 'string' && Array.isArray(r.days),
+  exlogs: (r) => typeof r.exerciseId === 'string' && /^\d{4}-\d\d-\d\d$/.test(r.date),
+  rehab: (r) => typeof r.kind === 'string' && typeof r.time === 'string' && !isNaN(new Date(r.time)) && isObj(r.values),
 };
 
 function isValidRecord(coll, r) {
@@ -375,7 +378,7 @@ function removeProfile(id) {
 
 /** 移除從未使用過的自動建立成員（還沒同步過，直接刪除不留墓碑） */
 function dropUnusedAutoProfiles() {
-  const used = new Set(['entries', 'meds', 'doses'].flatMap((c) => db[c].map((r) => r.profileId)));
+  const used = new Set(COLLECTIONS.filter((c) => c !== 'profiles').flatMap((c) => db[c].map((r) => r.profileId)));
   db.profiles = db.profiles.filter((p) => !(p.auto && !used.has(p.id)));
 }
 

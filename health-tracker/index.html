@@ -30,6 +30,7 @@
       <button id="home-backup" class="card lab-home hidden" type="button"></button>
       <button id="home-advice" class="card lab-home hidden" type="button"></button>
       <button id="home-lab" class="card lab-home hidden" type="button"></button>
+      <button id="home-rehab" class="card lab-home hidden" type="button"></button>
 
       <h2 class="section-title">最新數據</h2>
       <div id="summary" class="summary-grid"></div>
@@ -124,6 +125,228 @@
           <button type="submit" class="btn primary">儲存</button>
         </div>
       </form>
+    </section>
+
+    <!-- 復健 -->
+    <section id="view-rehab" class="view">
+      <div id="rh-therapist" class="card banner hidden">
+        <p class="small"><strong>治療師工具</strong>　目前個案：<span id="rh-case-name"></span></p>
+        <div class="form-actions wrap">
+          <button type="button" id="btn-rh-send-plan" class="btn primary">傳計畫給個案</button>
+          <button type="button" id="btn-rh-plan2" class="btn">編輯計畫與回診</button>
+        </div>
+      </div>
+      <div id="rh-safety" class="card banner hidden"></div>
+      <button id="rh-plan-info" class="card lab-home hidden" type="button"></button>
+
+      <h2 class="section-title">今日居家運動 <span id="rh-date" class="muted small"></span></h2>
+      <div class="card">
+        <ul id="rh-today" class="dose-list"></ul>
+        <p id="rh-today-empty" class="muted small hidden"></p>
+        <p id="rh-week" class="muted small"></p>
+      </div>
+      <div class="form-actions wrap">
+        <button type="button" id="btn-rh-plan" class="btn">編輯運動計畫</button>
+        <button type="button" id="btn-rh-ics" class="btn">匯出提醒到行事曆</button>
+      </div>
+
+      <h2 class="section-title">疼痛紀錄</h2>
+      <form id="rh-pain-form" class="card form">
+        <div>
+          <div class="field-label">現在的疼痛程度（0 = 不痛，10 = 能想像的最痛）</div>
+          <div id="rh-pain-scale" class="pain-scale"></div>
+        </div>
+        <div>
+          <div class="field-label">部位（可複選）</div>
+          <div id="rh-pain-regions" class="days"></div>
+        </div>
+        <div>
+          <div class="field-label">左右（選填）</div>
+          <div id="rh-pain-sides" class="days"></div>
+        </div>
+        <label>什麼時候痛
+          <select id="rh-pain-context"><option value="">未選擇</option></select>
+        </label>
+        <label>備註
+          <input type="text" id="rh-pain-note" maxlength="100" placeholder="例如：久坐後、爬樓梯時">
+        </label>
+        <div class="form-actions"><button type="submit" class="btn primary">記錄疼痛</button></div>
+        <div id="rh-pain-summary" class="pain-summary"></div>
+      </form>
+
+      <h2 class="section-title">評估與進步</h2>
+      <ul id="rh-assess-list" class="history"></ul>
+      <p id="rh-assess-empty" class="muted small hidden">還沒有評估紀錄。治療師幫你量的關節角度、肌力或功能測試，可以記在這裡追蹤進步。</p>
+      <div class="form-actions wrap"><button type="button" id="btn-rh-add-assess" class="btn">＋ 新增評估</button></div>
+      <form id="rh-assess-form" class="card form hidden">
+        <h3 class="form-heading">新增評估</h3>
+        <label>項目
+          <select id="ra-test" required></select>
+        </label>
+        <p id="ra-ref" class="muted small field-note"></p>
+        <label id="ra-label-wrap" class="hidden"><span id="ra-label-text">名稱</span>
+          <input type="text" id="ra-label" maxlength="40">
+        </label>
+        <div class="row">
+          <label id="ra-side-wrap">左右
+            <select id="ra-side"><option value="">不分</option><option value="L">左</option><option value="R">右</option></select>
+          </label>
+          <label>日期
+            <input type="date" id="ra-date" required>
+          </label>
+        </div>
+        <div class="row">
+          <label>數值 <span id="ra-unit-text"></span>
+            <input type="number" id="ra-value" required inputmode="decimal">
+          </label>
+          <label id="ra-unit-wrap" class="hidden">單位
+            <input type="text" id="ra-unit" maxlength="10" placeholder="例如：公分">
+          </label>
+        </div>
+        <label id="ra-dir-wrap" class="hidden">數值越高代表
+          <select id="ra-dir"><option value="up">越好</option><option value="down">越差</option></select>
+        </label>
+        <div class="form-actions">
+          <button type="button" id="btn-ra-cancel" class="btn ghost">取消</button>
+          <button type="submit" class="btn primary">儲存</button>
+        </div>
+      </form>
+
+      <h2 class="section-title">安全檢查</h2>
+      <div id="rh-flags" class="card flag-card"></div>
+
+      <h2 class="section-title">治療紀錄</h2>
+      <ul id="rh-session-list" class="history"></ul>
+      <p id="rh-session-empty" class="muted small hidden">還沒有治療紀錄。每次回診後記下做了哪些治療、治療師的叮嚀，下次就不會忘。</p>
+      <div class="form-actions wrap"><button type="button" id="btn-rh-add-session" class="btn">＋ 新增治療紀錄</button></div>
+      <form id="rh-session-form" class="card form hidden">
+        <h3 class="form-heading">新增治療紀錄</h3>
+        <div class="row">
+          <label>日期
+            <input type="date" id="rs-date" required>
+          </label>
+          <label>類型
+            <select id="rs-kind"></select>
+          </label>
+        </div>
+        <div>
+          <div class="field-label">治療內容</div>
+          <div id="rs-items" class="days"></div>
+        </div>
+        <div class="row">
+          <label>治療前疼痛
+            <select id="rs-before"></select>
+          </label>
+          <label>治療後疼痛
+            <select id="rs-after"></select>
+          </label>
+        </div>
+        <label>備註
+          <textarea id="rs-note" rows="2" maxlength="300" placeholder="治療師的叮嚀、要注意的動作…"></textarea>
+        </label>
+        <label>下次回診日期
+          <input type="date" id="rs-next">
+        </label>
+        <div class="form-actions">
+          <button type="button" id="btn-rs-cancel" class="btn ghost">取消</button>
+          <button type="submit" class="btn primary">儲存</button>
+        </div>
+      </form>
+
+      <h2 class="section-title">與治療師分享</h2>
+      <div class="card form">
+        <p class="muted small">把最近 4 週的居家運動完成率、疼痛變化、評估結果和安全檢查整理成一頁報告。回報時資料只放在連結裡，不會上傳到伺服器。</p>
+        <div class="form-actions wrap">
+          <button type="button" id="btn-rh-preview" class="btn">預覽報告</button>
+          <button type="button" id="btn-rh-send-report" class="btn primary">回報給治療師</button>
+        </div>
+        <details class="howto">
+          <summary>收到治療師或個案傳來的連結？</summary>
+          <p class="muted small">在 LINE 裡直接點開即可。如果連結開在別的瀏覽器，或你使用手機 App，可以把整段連結貼在這裡：</p>
+          <textarea id="rh-link-input" rows="2" placeholder="貼上連結" autocomplete="off" spellcheck="false"></textarea>
+          <div class="form-actions"><button type="button" id="btn-rh-open-link" class="btn">開啟</button></div>
+        </details>
+      </div>
+    </section>
+
+    <!-- 居家運動計畫 -->
+    <section id="view-rh-plan" class="view">
+      <div class="form-actions"><button type="button" class="btn ghost" data-back="rehab">‹ 返回復健</button></div>
+      <h2 class="section-title">居家運動計畫：<span id="rp-name"></span></h2>
+      <ul id="rp-list" class="history"></ul>
+      <p id="rp-empty" class="muted small hidden">還沒有運動項目。請依治療師的指導新增，或請治療師用本 App 傳計畫連結給你。</p>
+      <div class="form-actions wrap"><button type="button" id="btn-rp-add" class="btn primary">＋ 新增運動</button></div>
+      <form id="rp-form" class="card form hidden">
+        <h3 id="rp-form-title" class="form-heading">新增運動</h3>
+        <label>名稱
+          <input type="text" id="rp-ex-name" list="rp-suggest" required maxlength="40" placeholder="例如：橋式">
+        </label>
+        <datalist id="rp-suggest"></datalist>
+        <div class="row3">
+          <label>組數<input type="number" id="rp-sets" min="0" max="99" step="1" inputmode="numeric"></label>
+          <label>每組次數<input type="number" id="rp-reps" min="0" max="999" step="1" inputmode="numeric"></label>
+          <label>每下停（秒）<input type="number" id="rp-hold" min="0" max="3600" step="1" inputmode="numeric"></label>
+        </div>
+        <label>每天做幾回
+          <select id="rp-per"><option value="1">1 回</option><option value="2">2 回</option><option value="3">3 回</option></select>
+        </label>
+        <div>
+          <div class="field-label">哪幾天做</div>
+          <div id="rp-days" class="days"></div>
+        </div>
+        <div class="row">
+          <label>開始日期<input type="date" id="rp-start"></label>
+          <label>結束日期（選填）<input type="date" id="rp-end"></label>
+        </div>
+        <label>動作重點
+          <textarea id="rp-note" rows="3" maxlength="300" placeholder="例如：膝蓋不要超過腳尖、在不痛的範圍內做"></textarea>
+        </label>
+        <label>示範影片網址（選填）
+          <input type="url" id="rp-video" maxlength="300" placeholder="https://">
+        </label>
+        <label class="check"><input type="checkbox" id="rp-active" checked> 進行中</label>
+        <div class="form-actions">
+          <button type="button" id="btn-rp-cancel" class="btn ghost">取消</button>
+          <button type="submit" class="btn primary">儲存</button>
+        </div>
+      </form>
+
+      <h2 class="section-title">提醒與回診</h2>
+      <form id="rp-settings" class="card form">
+        <label class="check"><input type="checkbox" id="rp-remind" checked> 提醒我做居家運動與回診</label>
+        <div>
+          <div class="field-label">提醒時間</div>
+          <div class="row3">
+            <input type="time" id="rp-t1" aria-label="提醒時間 1">
+            <input type="time" id="rp-t2" aria-label="提醒時間 2">
+            <input type="time" id="rp-t3" aria-label="提醒時間 3">
+          </div>
+        </div>
+        <label>下次回診日期
+          <input type="date" id="rp-next">
+        </label>
+        <label id="rp-msg-wrap" class="hidden">給個案的話（會一起傳過去）
+          <textarea id="rp-msg" rows="2" maxlength="300" placeholder="例如：這週先做到不痛的角度就好"></textarea>
+        </label>
+        <div class="form-actions"><button type="submit" class="btn primary">儲存</button></div>
+        <p id="rp-remind-note" class="muted small"></p>
+      </form>
+    </section>
+
+    <!-- 復健報告 -->
+    <section id="view-rh-report" class="view">
+      <div class="form-actions wrap no-print">
+        <button type="button" class="btn ghost" data-back="rehab">‹ 返回</button>
+        <button type="button" id="btn-rr-print" class="btn">列印／存成 PDF</button>
+      </div>
+      <div id="rr-import" class="card form hidden no-print"></div>
+      <div id="rr-body" class="report"></div>
+    </section>
+
+    <!-- 紅旗／黃旗檢查 -->
+    <section id="view-rh-check" class="view">
+      <div class="form-actions"><button type="button" class="btn ghost" data-back="rehab">‹ 返回復健</button></div>
+      <div id="rc-body"></div>
     </section>
 
     <!-- 檢驗 -->
@@ -424,6 +647,15 @@
           <button id="btn-clear" class="btn danger">清除全部資料</button>
         </div>
       </div>
+      <h2 class="section-title">物理治療</h2>
+      <div class="card form">
+        <label class="check"><input type="checkbox" id="st-therapist"> 我是物理治療師（用「成員」管理個案）</label>
+        <label id="st-therapist-name-wrap" class="hidden">治療師或院所名稱（會顯示在傳給個案的計畫上）
+          <input type="text" id="st-therapist-name" maxlength="40" placeholder="例如：王治療師、○○物理治療所">
+        </label>
+        <p class="muted small">開啟後，「復健」頁會出現「傳計畫給個案」，個案用 LINE 回報的連結也能直接加入你的個案紀錄。個案資料只存在你的裝置上；建議用代號或姓氏稱呼個案，並先取得個案同意。本 App 不是病歷系統，正式的治療紀錄仍請記在院所的病歷中。</p>
+      </div>
+
       <h2 class="section-title">關於</h2>
       <div class="card form">
         <p class="small"><strong>醫療免責聲明</strong>：本 App 是個人健康紀錄工具，不是醫療器材。數值判讀、檢驗項目說明與健康建議皆為一般性衛教資訊，僅供參考，不能用來診斷或治療疾病，也不能取代醫師、藥師或營養師的專業意見。身體不適或數值異常時，請就醫；緊急狀況請撥打 119。</p>
@@ -444,6 +676,7 @@
     <button data-view="home" class="active"><span>📊</span>總覽</button>
     <button data-view="add"><span>＋</span>新增</button>
     <button data-view="meds"><span>💊</span>服藥</button>
+    <button data-view="rehab"><span>🧘</span>復健</button>
     <button data-view="labs"><span>🧪</span>檢驗</button>
     <button data-view="advice"><span>💡</span>建議</button>
     <button data-view="history"><span>📋</span>歷史</button>
@@ -473,6 +706,9 @@
   <script src="config.js"></script>
   <script src="line.js"></script>
   <script src="integrations.js"></script>
+  <script src="rehab-catalog.js"></script>
+  <script src="rehab.js"></script>
+  <script src="rehab-ui.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

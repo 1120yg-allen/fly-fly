@@ -94,6 +94,17 @@ const Native = (() => {
     }
   }
 
+  /** 用系統分享選單分享一段文字（LINE、訊息、Email…） */
+  async function shareText(text) {
+    try {
+      await SH.share({ text, dialogTitle: '分享' });
+      return 'shared';
+    } catch (e) {
+      if (/cancel/i.test(e?.message || '')) return 'cancelled';
+      throw e;
+    }
+  }
+
   /** Apple 健康：先跳出授權畫面（只有第一次會問），再讀取最近 days 天的資料 */
   const healthKit = HK && {
     async available() {
@@ -105,5 +116,5 @@ const Native = (() => {
     },
   };
 
-  return { enabled, platform, init, permission, schedule, shareFile, healthKit };
+  return { enabled, platform, init, permission, schedule, shareFile, shareText, healthKit };
 })();

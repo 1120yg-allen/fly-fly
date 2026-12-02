@@ -27,17 +27,24 @@ const Line = (() => {
   /** 給別人打開用的網址：有 MINI App 時用 LINE 的連結，否則用網頁網址 */
   const appUrl = () => (cfg.liffId ? `https://miniapp.line.me/${cfg.liffId}` : base);
 
-  /** 'shared' | 'copied' | 'cancelled' */
-  async function share() {
-    const text = `健康紀錄：記錄血壓、血糖、體重、睡眠、運動與檢驗報告，資料只存在自己的手機。\n${appUrl()}`;
+  /** 介紹 App 給朋友：'shared' | 'copied' | 'cancelled' */
+  const share = () => shareText(`健康紀錄：記錄血壓、血糖、體重、睡眠、運動、復健與檢驗報告，資料只存在自己的手機。\n${appUrl()}`);
+
+  /** 分享一段文字：LINE 裡用好友選擇畫面，其他地方用系統分享，都不支援時複製。'shared' | 'copied' | 'cancelled' */
+  async function shareText(text) {
     if (await ready && window.liff.isApiAvailable?.('shareTargetPicker')) {
       const res = await window.liff.shareTargetPicker([{ type: 'text', text }]).catch(() => null);
       return res ? 'shared' : 'cancelled';
     }
+    if (Native.enabled) return Native.shareText(text);
     if (navigator.share) {
       try { await navigator.share({ text }); return 'shared'; } catch (e) { if (e.name === 'AbortError') return 'cancelled'; }
     }
-    await navigator.clipboard.writeText(text);
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      window.prompt('請複製以下內容', text); // 無法使用剪貼簿時，讓使用者自己複製
+    }
     return 'copied';
   }
 
@@ -54,5 +61,5 @@ const Line = (() => {
     location.href = `${base}handoff.html?openExternalBrowser=1#${hash}`;
   }
 
-  return { inClient, init, share, appUrl, canSaveFile, saveFile };
+  return { inClient, init, share, shareText, appUrl, canSaveFile, saveFile };
 })();

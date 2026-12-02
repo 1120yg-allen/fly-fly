@@ -349,3 +349,68 @@ textarea { resize: vertical; }
 .storage-status .warn { color: var(--warn); }
 #line-note[hidden], #paste-restore[hidden] { display: none; }
 #paste-restore textarea { width: 100%; font: inherit; font-size: .85rem; }
+
+/* ---------- 復健 ---------- */
+.invisible { visibility: hidden; }
+.row3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.pain-scale { display: grid; grid-template-columns: repeat(11, minmax(0, 1fr)); gap: 4px; }
+.pain-btn {
+  font: inherit; font-weight: 600; padding: 8px 0; border-radius: 8px; cursor: pointer;
+  border: 1px solid var(--border); background: var(--card); color: var(--text);
+}
+.pain-btn.pain-low { border-bottom: 3px solid var(--ok); }
+.pain-btn.pain-mid { border-bottom: 3px solid var(--warn); }
+.pain-btn.pain-high { border-bottom: 3px solid var(--danger); }
+.pain-btn[aria-pressed="true"] { background: var(--primary); color: var(--primary-ink); border-color: var(--primary); }
+strong.pain-low { color: var(--ok); }
+strong.pain-mid { color: var(--warn); }
+strong.pain-high { color: var(--danger); }
+.pain-summary p { margin: 4px 0; }
+.spark { width: 100%; height: 64px; display: block; margin-top: 6px; }
+.spark-grid { stroke: var(--border); stroke-dasharray: 4 4; stroke-width: 1; }
+.spark-line { fill: none; stroke: var(--primary); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.spark-dot { fill: var(--primary); }
+.better { color: var(--ok); font-weight: 600; }
+.worse { color: var(--danger); font-weight: 600; }
+.entry.inactive { opacity: .6; }
+.rh-ex .time { width: 2.6em; }
+.rh-ex a.meta { color: var(--primary); text-decoration: none; display: inline-block; margin-top: 2px; }
+#rh-safety.alert { border-color: var(--danger); border-width: 2px; }
+.flag-card { display: grid; gap: 10px; }
+.flag-row { display: flex; align-items: center; gap: 10px; }
+.flag-row .body { flex: 1; min-width: 0; }
+.flag-row .main { font-weight: 600; }
+.flag-row .meta { font-size: .85rem; color: var(--muted); }
+.form label.check.flag-item { align-items: flex-start; font-size: .95rem; line-height: 1.5; padding: 4px 0; }
+.flag-item input { margin-top: 5px; }
+.flag-result { margin-top: 12px; border-width: 2px; }
+.flag-result p { margin: 4px 0; }
+.flag-result.danger { border-color: var(--danger); background: color-mix(in srgb, var(--danger) 10%, var(--card)); }
+.flag-result.warn { border-color: var(--warn); }
+.flag-result.ok { border-color: var(--ok); }
+.btn.call { background: var(--danger); color: #fff; border-color: var(--danger); text-decoration: none; }
+.report h2 { margin: 0 0 4px; font-size: 1.15rem; }
+.report .meta { margin: 2px 0; font-size: .85rem; color: var(--muted); }
+.report .card { margin-bottom: 8px; }
+.ex-row { padding: 6px 0; border-bottom: 1px solid var(--border); }
+.ex-row:last-of-type { border-bottom: 0; }
+.ex-name { display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; }
+.ex-rate { margin-left: auto; font-weight: 700; }
+.strip { display: grid; grid-template-columns: repeat(28, minmax(0, 1fr)); gap: 2px; margin-top: 4px; }
+.cell { display: inline-block; aspect-ratio: 1; min-width: 6px; border-radius: 2px; background: var(--border); }
+.cell.full { background: var(--primary); }
+.cell.part { background: color-mix(in srgb, var(--primary) 45%, var(--card)); }
+.cell.miss { background: transparent; border: 1px solid var(--danger); }
+.cell.off { background: transparent; }
+.cell.today { outline: 1px dashed var(--muted); outline-offset: 1px; }
+.legend .cell { width: 10px; vertical-align: middle; margin: 0 2px 0 8px; }
+.table-wrap { overflow-x: auto; }
+.report-table { width: 100%; border-collapse: collapse; font-size: .88rem; }
+.report-table th, .report-table td { text-align: left; padding: 6px 4px; border-bottom: 1px solid var(--border); vertical-align: top; }
+.report-table th { color: var(--muted); font-weight: 600; }
+@media print {
+  .tabbar, .topbar, .no-print, .toast { display: none !important; }
+  body { background: #fff; }
+  .view { display: none !important; }
+  #view-rh-report { display: block !important; }
+}
