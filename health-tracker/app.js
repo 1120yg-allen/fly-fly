@@ -334,7 +334,6 @@ function renderHome() {
   const profile = currentProfile();
 
   for (const [type, t] of Object.entries(TYPES)) {
-    if (type === 'pain' && !entries.some((e) => e.type === 'pain')) continue; // 沒有在記錄疼痛的人不顯示
     const btn = document.createElement('button');
     btn.className = 'stat';
     btn.type = 'button';
@@ -365,24 +364,59 @@ function renderHome() {
       }
     }
 
-    btn.classList.toggle('empty', !value);
+    if (!value) continue; // 只顯示有紀錄的項目，新增請用「快速記錄」
     if (status?.level === 'warn') btn.classList.add('warn');
     btn.innerHTML = `
       <div class="label">${t.icon} ${t.label}${status ? `<span class="badge ${status.level}">${escapeHTML(status.text)}</span>` : ''}</div>
       <div class="value">${value || '尚無紀錄'}</div>
       <div class="sub">${escapeHTML(sub)}</div>`;
     btn.addEventListener('click', () => {
-      if (value) {
-        $('#chart-metric').value = type;
-        drawChart();
-        $('.chart-card').scrollIntoView({ behavior: 'smooth', block: 'center' });
-      } else {
-        startAdd(type);
-      }
+      $('#chart-metric').value = type;
+      drawChart();
+      $('.chart-card').scrollIntoView({ behavior: 'smooth', block: 'center' });
     });
     wrap.appendChild(btn);
   }
+  $('#summary-empty').classList.toggle('hidden', wrap.children.length > 0);
+  $('#home-trend').classList.toggle('hidden', !wrap.children.length);
+  renderHomeHeader();
   drawChart();
+}
+
+/** 問候、今天待辦數量；沒有內容的區塊整個隱藏 */
+function renderHomeHeader() {
+  const p = currentProfile();
+  const now = new Date();
+  const greet = now.getHours() < 11 ? '早安' : now.getHours() < 18 ? '午安' : '晚安';
+  $('#hello-title').textContent = p.name && p.name !== '我' ? `${greet}，${p.name}` : greet;
+  const visible = (el) => getComputedStyle(el).display !== 'none' && !el.classList.contains('hidden');
+  for (const id of ['#home-today', '#home-notices']) {
+    const group = $(id);
+    group.classList.toggle('hidden', ![...group.children].some((c) => c.tagName !== 'H2' && visible(c)));
+  }
+  // 今天還沒完成的事
+  let todo = 0;
+  if (moduleOn('meds')) todo += doseSlots(dayKey(now), p.id).filter((s) => !s.log).length + medSupplyAlerts(p.id).length;
+  if (moduleOn('rehab')) todo += rehabDay(p.id, dayKey(now)).filter((i) => i.done < i.target).length;
+  const b7 = bp722State(p);
+  if (b7 && !b7.done && b7.day >= 0) todo += ['am', 'pm'].filter((s) => b7.grid[b7.day][s] < 2).length;
+  const date = `${now.getMonth() + 1} 月 ${now.getDate()} 日 星期${'日一二三四五六'[now.getDay()]}`;
+  $('#hello-sub').textContent = `${date} · ${todo ? `今天還有 ${todo} 件事` : '今天的事都完成了 👍'}`;
+}
+
+function renderQuickAdd() {
+  const html = Object.entries(TYPES).map(([type, t]) =>
+    `<button type="button" class="quick-btn" data-type="${type}"><span class="quick-icon">${t.icon}</span><span>${t.label}</span></button>`).join('');
+  $('#quick-add').innerHTML = html;
+  $('#f-type-grid').innerHTML = html.replace(/class="quick-btn"/g, 'class="quick-btn" role="radio" aria-checked="false"');
+  $('#quick-add').addEventListener('click', (e) => { const b = e.target.closest('[data-type]'); if (b) startAdd(b.dataset.type); });
+  $('#f-type-grid').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-type]');
+    if (!b) return;
+    $('#f-type').value = b.dataset.type;
+    $('#f-type').dispatchEvent(new Event('change'));
+    $('#f-fields input, #f-fields select')?.focus();
+  });
 }
 
 /* ---------- 圖表 ---------- */
@@ -544,6 +578,7 @@ let editingId = null;
 
 function renderFields(type, values = {}) {
   const t = TYPES[type];
+  document.querySelectorAll('#f-type-grid [data-type]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.type === type)));
   const wrap = $('#f-fields');
   wrap.innerHTML = '';
   const numeric = t.fields.filter((f) => !f.kind);
@@ -1365,7 +1400,7 @@ function pendingReviewMonth() {
 
 function renderHomeAdvice() {
   const card = $('#home-advice');
-  const key = pendingReviewMonth();
+  const key = myEntries().length ? pendingReviewMonth() : null; // 還沒有任何紀錄時不提醒回顧
   card.classList.toggle('hidden', !key);
   if (!key) return;
   const a = adviceFor(key);
@@ -2141,6 +2176,7 @@ async function init() {
   $('#h-filter').add(new Option('💊 服藥', 'med'));
   $('#h-filter').add(new Option('🧪 檢驗報告', 'lab'));
   $('#h-filter').add(new Option('🧘 復健（評估、治療、安全檢查）', 'rehab'));
+  renderQuickAdd();
   bindRehab();
   bindBp722();
   bindVisit();

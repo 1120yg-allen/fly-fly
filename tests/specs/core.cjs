@@ -17,13 +17,13 @@ module.exports = {
   async '新增血壓與疼痛，總覽與歷史會顯示'({ browser, base }) {
     const p = await newPage(browser, base);
     await p.click('.tabbar [data-view=add]');
-    await p.selectOption('#f-type', 'bp');
+    await p.click('#f-type-grid [data-type=bp]');
     assert.ok(await p.isVisible('#f-722-hint'), '新增血壓時要提示 722');
     await p.fill('#f-fields input >> nth=0', '132');
     await p.fill('#f-fields input >> nth=1', '85');
     await p.click('#entry-form button[type=submit]');
     await p.click('.tabbar [data-view=add]');
-    await p.selectOption('#f-type', 'pain');
+    await p.click('#f-type-grid [data-type=pain]');
     await p.fill('#f-fields input >> nth=0', '5');
     await p.fill('#f-fields input >> nth=1', '左肩');
     await p.click('#entry-form button[type=submit]');
@@ -37,9 +37,23 @@ module.exports = {
     assert.deepEqual(p.errors, []);
   },
 
-  async '沒有疼痛紀錄時，總覽不顯示疼痛卡'({ browser, base }) {
+  async '總覽：沒有紀錄時顯示引導，快速記錄直接開啟該項目'({ browser, base }) {
     const p = await newPage(browser, base);
-    assert.doesNotMatch(await text(p, '#summary'), /疼痛/);
+    assert.equal(await p.locator('#summary .stat').count(), 0);
+    assert.ok(await p.isVisible('#summary-empty'));
+    assert.ok(await p.isHidden('#home-today'), '沒有待辦時不顯示「今天要做的事」');
+    assert.match(await text(p, '#hello-sub'), /今天的事都完成了/);
+    await p.click('#quick-add [data-type=glucose]');
+    assert.equal(await p.evaluate(() => currentView), 'add');
+    assert.equal(await p.getAttribute('#f-type-grid [data-type=glucose]', 'aria-checked'), 'true');
+    await p.fill('#f-fields input >> nth=0', '98');
+    await p.click('#entry-form button[type=submit]');
+    assert.equal(await p.locator('#summary .stat').count(), 1);
+    assert.match(await text(p, '#summary'), /血糖 98 mg\/dL/);
+    // 有藥要吃時，顯示待辦數量
+    await p.evaluate(() => { upsert('meds', { id: 'm', profileId: local.currentProfileId, name: 'A', times: ['23:59'], days: [0, 1, 2, 3, 4, 5, 6], active: true }); renderView(); });
+    assert.ok(await p.isVisible('#home-today'));
+    assert.match(await text(p, '#hello-sub'), /今天還有 1 件事/);
   },
 
   async '新增藥物'({ browser, base }) {

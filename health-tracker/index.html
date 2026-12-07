@@ -22,21 +22,36 @@
   <main>
     <!-- 總覽 -->
     <section id="view-home" class="view active">
-      <div id="home-meds" class="hidden">
-        <h2 class="section-title">今日服藥</h2>
-        <div class="card"><ul id="home-dose-list" class="dose-list"></ul></div>
+      <div class="hello">
+        <div id="hello-title" class="hello-title"></div>
+        <div id="hello-sub" class="hello-sub"></div>
       </div>
 
-      <button id="home-backup" class="card lab-home hidden" type="button"></button>
-      <button id="home-advice" class="card lab-home hidden" type="button"></button>
-      <button id="home-lab" class="card lab-home hidden" type="button"></button>
-      <button id="home-supply" class="card lab-home hidden" type="button"></button>
-      <button id="home-rehab" class="card lab-home hidden" type="button"></button>
-      <button id="home-bp722" class="card lab-home hidden" type="button"></button>
+      <h2 class="section-title">快速記錄</h2>
+      <div id="quick-add" class="quick-grid"></div>
+
+      <div id="home-today" class="home-group">
+        <h2 class="section-title">今天要做的事</h2>
+        <div id="home-meds" class="hidden">
+          <div class="card"><div class="card-title">💊 今天的藥</div><ul id="home-dose-list" class="dose-list"></ul></div>
+        </div>
+        <button id="home-rehab" class="card lab-home hidden" type="button"></button>
+        <button id="home-bp722" class="card lab-home hidden" type="button"></button>
+        <button id="home-supply" class="card lab-home hidden" type="button"></button>
+      </div>
+
+      <div id="home-notices" class="home-group">
+        <h2 class="section-title">提醒</h2>
+        <button id="home-advice" class="card lab-home hidden" type="button"></button>
+        <button id="home-lab" class="card lab-home hidden" type="button"></button>
+        <button id="home-backup" class="card lab-home hidden" type="button"></button>
+      </div>
 
       <h2 class="section-title">最新數據</h2>
       <div id="summary" class="summary-grid"></div>
+      <p id="summary-empty" class="card muted small hidden">還沒有任何紀錄。點上方「快速記錄」的項目，就能開始記錄。</p>
 
+      <div id="home-trend">
       <h2 class="section-title">趨勢</h2>
       <div class="chart-controls">
         <select id="chart-metric" aria-label="指標"></select>
@@ -51,6 +66,7 @@
         <canvas id="chart" height="220"></canvas>
         <p id="chart-empty" class="muted hidden">此期間沒有資料</p>
         <p id="chart-stats" class="muted small"></p>
+      </div>
       </div>
       <button id="btn-visit" class="card lab-home" type="button">
         <div class="icon">🩺</div>
@@ -79,15 +95,17 @@
     <section id="view-add" class="view">
       <h2 class="section-title" id="form-title">新增紀錄</h2>
       <form id="entry-form" class="card form">
-        <label>類型
-          <select id="f-type" required></select>
-        </label>
-        <label>日期時間
-          <input type="datetime-local" id="f-time" required>
-        </label>
+        <div>
+          <div class="field-label">要記錄什麼？</div>
+          <div id="f-type-grid" class="quick-grid compact" role="radiogroup" aria-label="紀錄類型"></div>
+          <select id="f-type" required hidden aria-hidden="true"></select>
+        </div>
         <div id="f-fields"></div>
         <p id="f-722-hint" class="muted small hidden">想知道真正的血壓？醫師建議在家連續量 7 天。<button type="button" id="btn-f-722" class="link-btn">使用 722 居家量血壓 ›</button></p>
-        <label>備註
+        <label>時間（預設為現在）
+          <input type="datetime-local" id="f-time" required>
+        </label>
+        <label>備註（選填）
           <textarea id="f-note" rows="2" placeholder="例如：飯後、運動後、感冒中…"></textarea>
         </label>
         <div class="form-actions">

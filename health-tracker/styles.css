@@ -451,3 +451,23 @@ html.hide-meds #home-supply { display: none !important; }
 .ex-btns .btn.ghost { justify-self: center; }
 .dose.rh-ex { flex-wrap: wrap; }
 .dose.rh-ex .actions { flex-basis: 100%; }
+
+/* ---------- 總覽：問候、快速記錄、分組 ---------- */
+.hello { padding: 4px 2px 0; }
+.hello-title { font-size: 1.5rem; font-weight: 700; }
+.hello-sub { color: var(--muted); font-size: .95rem; }
+.quick-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.quick-btn {
+  display: grid; justify-items: center; gap: 2px; padding: 10px 2px; font: inherit; font-size: .85rem; cursor: pointer;
+  background: var(--card); color: var(--text); border: 1px solid var(--border); border-radius: 14px;
+}
+.quick-btn:active { transform: scale(.97); }
+.quick-icon { font-size: 1.6rem; line-height: 1.2; }
+.quick-grid.compact .quick-btn { padding: 8px 2px; }
+.quick-grid.compact .quick-icon { font-size: 1.3rem; }
+.quick-btn[aria-checked="true"] { border: 2px solid var(--primary); background: color-mix(in srgb, var(--primary) 12%, var(--card)); font-weight: 600; }
+.home-group > .card, .home-group > div { margin-bottom: 8px; }
+.card-title { font-weight: 600; margin-bottom: 4px; }
+#f-fields input[type="number"] { font-size: 1.3rem; font-weight: 600; padding: 12px; }
+.tabbar button.active span { background: color-mix(in srgb, var(--primary) 16%, transparent); border-radius: 999px; padding: 2px 14px; }
+.home-group .lab-home { margin-top: 0; }

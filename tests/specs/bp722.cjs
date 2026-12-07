@@ -6,7 +6,7 @@ module.exports = {
   async '開始量測、記錄兩次、總覽與提醒'({ browser, base }) {
     const p = await newPage(browser, base);
     await p.click('.tabbar [data-view=add]');
-    await p.selectOption('#f-type', 'bp');
+    await p.click('#f-type-grid [data-type=bp]');
     await p.click('#btn-f-722');
     assert.equal(await p.evaluate(() => currentView), 'bp722');
     await p.click('#btn-b7-start');
