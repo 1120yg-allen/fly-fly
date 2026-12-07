@@ -123,6 +123,7 @@ function renderRehabToday(p, today) {
         <div class="meta">${escapeHTML(exerciseDetail(x))}</div>
         ${x.note ? `<div class="meta">${escapeHTML(x.note)}</div>` : ''}
         ${video ? `<a class="meta" href="${escapeHTML(video)}" target="_blank" rel="noopener">▶ 示範影片</a>` : ''}
+        ${lastFeedbackText(x)}
       </div>
       <div class="actions"></div>`;
     const actions = li.querySelector('.actions');
@@ -132,7 +133,10 @@ function renderRehabToday(p, today) {
       b.addEventListener('click', fn);
       actions.appendChild(b);
     };
-    if (done < target) addBtn('✓ 完成', 'primary', () => { logExercise(x, today, 1); toast(`已記錄：${x.name}`); renderView(); });
+    if (done < target) {
+      addBtn('▶ 跟著做', 'primary', () => openExerciseTimer(x));
+      addBtn('✓ 完成', '', () => { logExercise(x, today, 1); toast(`已記錄：${x.name}`); renderView(); });
+    }
     if (done > 0) addBtn('復原', 'ghost', () => { logExercise(x, today, -1); renderView(); });
     list.appendChild(li);
   }
@@ -582,8 +586,10 @@ function reportHTML(rep) {
         return `<span class="cell ${n >= x.perDay ? 'full' : n ? 'part' : 'miss'}${i === rep.days - 1 ? ' today' : ''}"></span>`;
       }).join('');
       done += d; target += t;
+      const fb = x.fb && (x.fb.pain != null || x.fb.d.some(Boolean))
+        ? `<div class="meta">${escapeHTML([x.fb.pain != null && `運動時疼痛平均 ${x.fb.pain} 分`, x.fb.d.some(Boolean) && '難度：' + DIFFICULTY.map(([, l], i) => x.fb.d[i] ? `${l} ${x.fb.d[i]}` : '').filter(Boolean).join('、')].filter(Boolean).join(' · '))}</div>` : '';
       return `<div class="ex-row"><div class="ex-name"><strong>${escapeHTML(x.name)}</strong> <span class="muted small">${escapeHTML(exerciseDetail(x))}</span>
-        <span class="ex-rate">${t ? Math.round((d / t) * 100) + '%' : '—'}</span></div><div class="strip">${cells}</div></div>`;
+        <span class="ex-rate">${t ? Math.round((d / t) * 100) + '%' : '—'}</span></div>${fb}<div class="strip">${cells}</div></div>`;
     });
     parts.push(`<h3 class="section-title">居家運動　<span class="muted small">完成率 ${target ? Math.round((done / target) * 100) + '%' : '—'}（${done}/${target} 回，不含今天）</span></h3>
       <div class="card">${rows.join('')}<p class="muted small legend"><span class="cell full"></span>完成 <span class="cell part"></span>部分 <span class="cell miss"></span>未做 <span class="cell off"></span>未排定</p></div>`);
@@ -676,6 +682,7 @@ function renderRehabReport() {
     local.currentProfileId = pid;
     persistLocal();
     rehabReportState = null;
+    enableModule('rehab');
     toast(`已更新「${getById('profiles', pid).name}」的復健紀錄`);
     showView('rehab');
   });
@@ -721,6 +728,7 @@ function showPlanImport(plan) {
     <div class="form-actions"><button type="button" id="btn-pi-import" class="btn primary">加入我的居家運動</button></div>`, () => {
     $('#btn-pi-import').addEventListener('click', () => {
       const pid = $('#pi-target').value;
+      enableModule('rehab');
       const n = importPlan(plan, pid);
       $('#info-sheet').close();
       local.currentProfileId = pid;
@@ -848,6 +856,7 @@ function bindRehab() {
   $('#st-therapist').addEventListener('change', (e) => {
     local.therapist = { ...(local.therapist || {}), on: e.target.checked };
     persistLocal();
+    if (e.target.checked) enableModule('rehab');
     renderTherapistSettings();
     toast(e.target.checked ? '已開啟治療師模式' : '已關閉治療師模式');
   });
@@ -893,4 +902,134 @@ function rehabHistoryItem(r) {
     renderHistory();
   });
   return li;
+}
+
+/* ---------- 跟著做：計時、計次與做完後的感受 ---------- */
+function lastFeedbackText(x) {
+  const fb = exerciseFeedback(x, addDays(todayKey(), -13))?.last;
+  if (!fb) return '';
+  const d = Object.fromEntries(DIFFICULTY)[fb.d];
+  return `<div class="meta">上次感受：${fb.p != null ? `疼痛 ${fb.p} 分` : ''}${fb.p != null && d ? ' · ' : ''}${d || ''}</div>`;
+}
+
+let audioCtx = null;
+function beep(freq = 880, ms = 160) {
+  try {
+    audioCtx ||= new (window.AudioContext || window.webkitAudioContext)();
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.frequency.value = freq;
+    g.gain.setValueAtTime(0.25, audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + ms / 1000);
+    o.connect(g).connect(audioCtx.destination);
+    o.start();
+    o.stop(audioCtx.currentTime + ms / 1000);
+  } catch { /* 不支援音效時略過 */ }
+  navigator.vibrate?.(120);
+}
+
+const REST_SEC = 30;
+let exTimer = null;
+
+function openExerciseTimer(x) {
+  const sets = Math.max(1, x.sets || 1), reps = Math.max(0, x.reps || 0), hold = x.holdSec || 0;
+  const st = { set: 1, rep: 0, phase: 'ready', left: 0 };
+  const stop = () => { clearInterval(exTimer); exTimer = null; };
+  const tick = (fn) => { stop(); exTimer = setInterval(fn, 1000); };
+
+  const finish = () => {
+    stop();
+    st.phase = 'done';
+    beep(660, 300);
+    draw();
+  };
+  const nextRep = () => {
+    st.rep++;
+    if (reps && st.rep < reps) {
+      if (hold) startHold(); else draw();
+      return;
+    }
+    if (st.set >= sets) return finish();
+    st.phase = 'rest';
+    st.left = REST_SEC;
+    beep(520);
+    tick(() => { if (--st.left <= 0) { stop(); nextSet(); } else draw(); });
+    draw();
+  };
+  const startHold = () => {
+    st.phase = 'hold';
+    st.left = hold;
+    draw();
+    tick(() => {
+      if (--st.left <= 0) { stop(); beep(); st.phase = 'relax'; draw(); setTimeout(() => { if (st.phase === 'relax') nextRep(); }, 1500); } else draw();
+    });
+  };
+  const nextSet = () => { st.set++; st.rep = 0; st.phase = 'go'; beep(); if (hold) startHold(); else draw(); };
+
+  function draw() {
+    const body = $('#sheet-body');
+    if (!body.querySelector('.ex-timer')) return;
+    const big = body.querySelector('.ex-big'), label = body.querySelector('.ex-label'), btns = body.querySelector('.ex-btns');
+    const progress = `第 ${st.set}/${sets} 組${reps ? ` · 第 ${Math.min(st.rep + 1, reps)}/${reps} 下` : ''}`;
+    if (st.phase === 'ready') {
+      big.textContent = '準備';
+      label.textContent = `${sets} 組${reps ? ` × ${reps} 下` : ''}${hold ? `，每下停 ${hold} 秒` : ''}`;
+      btns.innerHTML = '<button type="button" class="btn primary ex-main" data-a="start">開始</button>';
+    } else if (st.phase === 'hold') {
+      big.textContent = st.left;
+      label.textContent = `${progress} · 停住`;
+      btns.innerHTML = '<button type="button" class="btn ghost" data-a="skip">跳過這下</button>';
+    } else if (st.phase === 'relax') {
+      big.textContent = '放鬆';
+      label.textContent = progress;
+      btns.innerHTML = '';
+    } else if (st.phase === 'go') {
+      big.textContent = reps ? st.rep + 1 : '✓';
+      label.textContent = progress;
+      btns.innerHTML = `<button type="button" class="btn primary ex-main" data-a="rep">${reps ? '完成這一下' : '完成這一組'}</button>`;
+    } else if (st.phase === 'rest') {
+      big.textContent = st.left;
+      label.textContent = `休息一下，接著做第 ${st.set + 1} 組`;
+      btns.innerHTML = '<button type="button" class="btn ghost" data-a="skiprest">跳過休息</button>';
+    } else if (st.phase === 'done') {
+      big.textContent = '👏';
+      label.textContent = '完成了！做的時候感覺如何？';
+      btns.innerHTML = `
+        <div class="field-label">運動時的疼痛（0 = 不痛）</div>
+        <div class="pain-scale ex-pain">${Array.from({ length: 11 }, (_, i) => `<button type="button" class="pain-btn pain-${painLevel(i)}" data-p="${i}" aria-pressed="false">${i}</button>`).join('')}</div>
+        <div class="field-label">難度</div>
+        <div class="days ex-diff">${DIFFICULTY.map(([k, l]) => `<button type="button" class="chip" data-d="${k}" aria-pressed="false">${l}</button>`).join('')}</div>
+        <div class="form-actions"><button type="button" class="btn primary" data-a="save">記錄完成</button></div>`;
+      btns.querySelectorAll('[data-p],[data-d]').forEach((b) => b.addEventListener('click', () => {
+        const group = b.dataset.p != null ? '[data-p]' : '[data-d]';
+        btns.querySelectorAll(group).forEach((o) => o.setAttribute('aria-pressed', String(o === b)));
+      }));
+    }
+  }
+
+  openSheet('跟著做', x.name, `
+    <div class="ex-timer">
+      ${x.note ? `<p class="small muted">${escapeHTML(x.note)}</p>` : ''}
+      <div class="ex-big" aria-live="polite"></div>
+      <p class="ex-label"></p>
+      <div class="ex-btns"></div>
+      <p class="muted small">有任何不舒服或疼痛明顯加劇，請停止並告訴治療師。</p>
+    </div>`, () => {
+    $('#sheet-body').querySelector('.ex-btns').addEventListener('click', (e) => {
+      const a = e.target.closest('[data-a]')?.dataset.a;
+      if (a === 'start') { beep(); st.phase = 'go'; if (hold) startHold(); else draw(); }
+      if (a === 'rep') { beep(990, 90); nextRep(); }
+      if (a === 'skip') { stop(); nextRep(); }
+      if (a === 'skiprest') { stop(); nextSet(); }
+      if (a === 'save') {
+        const p = $('#sheet-body').querySelector('[data-p][aria-pressed="true"]')?.dataset.p;
+        const d = $('#sheet-body').querySelector('[data-d][aria-pressed="true"]')?.dataset.d || null;
+        logExercise(x, todayKey(), 1, p != null || d ? { p: p != null ? Number(p) : null, d } : null);
+        $('#info-sheet').close();
+        toast(`已記錄：${x.name}`);
+        renderView();
+      }
+    });
+    draw();
+  });
+  $('#info-sheet').addEventListener('close', () => { stop(); st.phase = 'closed'; }, { once: true });
 }

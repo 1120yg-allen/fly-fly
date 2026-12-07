@@ -1,0 +1,66 @@
+'use strict';
+/* 測試共用工具 */
+const assert = require('node:assert/strict');
+
+function loadPlaywright() {
+  try { return require('playwright'); } catch { /* 沒有在 tests/ 安裝時，改用全域安裝的版本 */ }
+  const root = require('node:child_process').execSync('npm root -g').toString().trim();
+  return require(`${root}/playwright`);
+}
+
+/**
+ * 開一個全新的頁面（獨立的儲存空間）。
+ * options.native：模擬手機 App（Capacitor）；options.ua：自訂 User-Agent（例如 LINE）；
+ * options.onboarding：保留第一次使用的歡迎畫面（預設直接略過）
+ */
+async function newPage(browser, base, options = {}) {
+  const ctx = await browser.newContext({
+    viewport: { width: 390, height: 844 }, timezoneId: 'Asia/Taipei', locale: 'zh-TW', acceptDownloads: true,
+    permissions: ['clipboard-read', 'clipboard-write'], ...(options.ua ? { userAgent: options.ua } : {}),
+  });
+  if (!options.onboarding) {
+    await ctx.addInitScript(() => {
+      const k = 'health-tracker:local';
+      if (!localStorage.getItem(k)) localStorage.setItem(k, JSON.stringify({ prefs: { onboarded: true } }));
+    });
+  }
+  if (options.native) await ctx.addInitScript(mockCapacitor, options.native);
+  const page = await ctx.newPage();
+  page.errors = [];
+  page.on('pageerror', (e) => page.errors.push(e.message));
+  page.on('dialog', (d) => d.accept());
+  await page.goto(base);
+  await page.waitForFunction(() => typeof currentView !== 'undefined' && document.querySelector('.view.active'));
+  await page.waitForTimeout(300);
+  return page;
+}
+
+/** 模擬 Capacitor 原生外掛：通知排程記在 window.__pending，分享內容記在 window.__shared */
+function mockCapacitor(platform) {
+  window.__pending = [];
+  const ok = () => Promise.resolve({});
+  window.Capacitor = {
+    isNativePlatform: () => true,
+    getPlatform: () => platform,
+    Plugins: {
+      LocalNotifications: {
+        registerActionTypes: ok, addListener: () => Promise.resolve({ remove() {} }),
+        checkPermissions: () => Promise.resolve({ display: 'granted' }), requestPermissions: () => Promise.resolve({ display: 'granted' }),
+        getPending: () => Promise.resolve({ notifications: window.__pending.slice() }),
+        cancel: ({ notifications }) => { window.__pending = window.__pending.filter((n) => !notifications.some((x) => x.id === n.id)); return ok(); },
+        schedule: ({ notifications }) => { window.__pending.push(...notifications); return ok(); },
+      },
+      Filesystem: { writeFile: (o) => Promise.resolve({ uri: 'file:///cache/' + o.path }) },
+      Share: { share: (o) => { window.__shared = o; return ok(); } },
+      HealthKit: {
+        isAvailable: () => Promise.resolve({ value: true }), requestAuthorization: ok,
+        readData: () => Promise.resolve(window.__hk || { errors: [] }),
+      },
+    },
+  };
+}
+
+const text = async (page, sel) => (await page.textContent(sel)).replace(/\s+/g, ' ').trim();
+const clipboard = (page) => page.evaluate(() => navigator.clipboard.readText());
+
+module.exports = { assert, loadPlaywright, newPage, text, clipboard };

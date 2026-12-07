@@ -30,7 +30,9 @@
       <button id="home-backup" class="card lab-home hidden" type="button"></button>
       <button id="home-advice" class="card lab-home hidden" type="button"></button>
       <button id="home-lab" class="card lab-home hidden" type="button"></button>
+      <button id="home-supply" class="card lab-home hidden" type="button"></button>
       <button id="home-rehab" class="card lab-home hidden" type="button"></button>
+      <button id="home-bp722" class="card lab-home hidden" type="button"></button>
 
       <h2 class="section-title">最新數據</h2>
       <div id="summary" class="summary-grid"></div>
@@ -50,6 +52,27 @@
         <p id="chart-empty" class="muted hidden">此期間沒有資料</p>
         <p id="chart-stats" class="muted small"></p>
       </div>
+      <button id="btn-visit" class="card lab-home" type="button">
+        <div class="icon">🩺</div>
+        <div class="body"><div class="title">門診報告</div><div class="meta">把最近的血壓、血糖、用藥與檢驗整理成一頁，回診時給醫師看</div></div>
+        <div class="chev">›</div>
+      </button>
+    </section>
+
+    <!-- 門診報告 -->
+    <section id="view-visit" class="view">
+      <div class="form-actions wrap no-print">
+        <button type="button" class="btn ghost" data-back="home">‹ 返回總覽</button>
+        <select id="v-range" aria-label="期間"><option value="30" selected>近 30 天</option><option value="90">近 90 天</option><option value="180">近半年</option></select>
+        <button type="button" id="btn-v-print" class="btn">列印／存成 PDF</button>
+      </div>
+      <div id="v-body" class="report"></div>
+      <h3 class="section-title">想問醫師的問題</h3>
+      <div class="card form">
+        <textarea id="v-notes" rows="3" maxlength="500" placeholder="例如：最近早上頭暈、藥可以飯後吃嗎？"></textarea>
+        <p class="muted small no-print">會自動儲存，回診時打開這一頁就能看到。</p>
+      </div>
+      <p class="muted small">本報告由個人在「健康紀錄」App 中記錄產生，數值判讀僅供參考，請以醫師評估為準。</p>
     </section>
 
     <!-- 新增紀錄 -->
@@ -63,6 +86,7 @@
           <input type="datetime-local" id="f-time" required>
         </label>
         <div id="f-fields"></div>
+        <p id="f-722-hint" class="muted small hidden">想知道真正的血壓？醫師建議在家連續量 7 天。<button type="button" id="btn-f-722" class="link-btn">使用 722 居家量血壓 ›</button></p>
         <label>備註
           <textarea id="f-note" rows="2" placeholder="例如：飯後、運動後、感冒中…"></textarea>
         </label>
@@ -119,6 +143,21 @@
         <label>備註
           <input type="text" id="m-note" maxlength="100" placeholder="例如：飯後、睡前、搭配開水">
         </label>
+        <details class="howto" id="m-extra">
+          <summary>剩餘藥量與慢性處方箋（選填）</summary>
+          <div class="row">
+            <label>目前剩幾顆<input type="number" id="m-stock" min="0" max="9999" step="0.25" inputmode="decimal"></label>
+            <label>每次吃幾顆<input type="number" id="m-per" min="0.25" max="20" step="0.25" inputmode="decimal" placeholder="1"></label>
+          </div>
+          <p class="muted small">依「已服用」紀錄自動扣除，剩 7 天以內會提醒你補藥。</p>
+          <div class="field-label">慢性處方箋</div>
+          <div class="row3">
+            <label>第一次領藥日<input type="date" id="m-rx-start"></label>
+            <label>每次天數<input type="number" id="m-rx-days" min="7" max="90" step="1" inputmode="numeric" placeholder="28"></label>
+            <label>可領幾次<select id="m-rx-times"><option value="">不是慢箋</option><option value="2">2 次</option><option value="3">3 次</option><option value="4">4 次</option></select></label>
+          </div>
+          <p class="muted small">第 2 次起，可在前一次的藥吃完前 10 天內領藥，App 會在可以領的第一天提醒你。實際日期以藥局為準。</p>
+        </details>
         <label class="check"><input type="checkbox" id="m-active" checked> 啟用提醒</label>
         <div class="form-actions">
           <button type="button" id="btn-cancel-med" class="btn ghost">取消</button>
@@ -267,6 +306,13 @@
           <div class="form-actions"><button type="button" id="btn-rh-open-link" class="btn">開啟</button></div>
         </details>
       </div>
+    </section>
+
+    <!-- 722 居家量血壓 -->
+    <section id="view-bp722" class="view">
+      <div class="form-actions"><button type="button" class="btn ghost" data-back="home">‹ 返回總覽</button></div>
+      <h2 class="section-title">722 居家量血壓：<span id="b7-name"></span></h2>
+      <div id="b7-body"></div>
     </section>
 
     <!-- 居家運動計畫 -->
@@ -647,6 +693,14 @@
           <button id="btn-clear" class="btn danger">清除全部資料</button>
         </div>
       </div>
+      <h2 class="section-title">顯示與功能</h2>
+      <div class="card form">
+        <label class="check"><input type="checkbox" id="st-large"> 🔠 大字模式（放大文字與按鈕）</label>
+        <div class="field-label">要顯示的功能</div>
+        <div id="st-modules"></div>
+        <p class="muted small">隱藏只會收起分頁與總覽卡片，已記錄的資料與提醒都不受影響。</p>
+      </div>
+
       <h2 class="section-title">物理治療</h2>
       <div class="card form">
         <label class="check"><input type="checkbox" id="st-therapist"> 我是物理治療師（用「成員」管理個案）</label>
@@ -706,9 +760,12 @@
   <script src="config.js"></script>
   <script src="line.js"></script>
   <script src="integrations.js"></script>
+  <script src="prefs.js"></script>
   <script src="rehab-catalog.js"></script>
   <script src="rehab.js"></script>
   <script src="rehab-ui.js"></script>
+  <script src="bp722.js"></script>
+  <script src="visit.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

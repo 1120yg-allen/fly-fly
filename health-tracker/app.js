@@ -229,7 +229,7 @@ let currentView = 'home';
 function showView(name) {
   currentView = name;
   document.querySelectorAll('.view').forEach((v) => v.classList.toggle('active', v.id === `view-${name}`));
-  const tab = name === 'lab-edit' ? 'labs' : name.startsWith('rh-') ? 'rehab' : name;
+  const tab = name === 'lab-edit' ? 'labs' : name.startsWith('rh-') ? 'rehab' : ['bp722', 'visit'].includes(name) ? 'home' : name;
   document.querySelectorAll('.tabbar button').forEach((b) => b.classList.toggle('active', b.dataset.view === tab));
   window.scrollTo(0, 0);
   renderView();
@@ -251,6 +251,9 @@ function renderView() {
   if (currentView === 'rh-plan') renderRehabPlan();
   if (currentView === 'rh-report') renderRehabReport();
   if (currentView === 'rh-check') renderRehabCheck();
+  if (currentView === 'bp722') renderBp722();
+  if (currentView === 'visit') renderVisit();
+  if (currentView === 'add') updateBp722Hint();
 }
 
 /** 從通知或其他頁面開啟某一頁（必要時切換成員） */
@@ -286,7 +289,37 @@ function switchProfile(id) {
 }
 
 /* ---------- 總覽 ---------- */
+/** 藥物清單中的剩餘藥量與慢箋狀態 */
+function medSupplyHTML(med) {
+  const parts = [];
+  const st = medStock(med);
+  if (st) parts.push(`<span class="${st.low ? 'worse' : ''}">剩 ${fmtNum(st.left)} 顆${st.daysLeft != null ? `，約 ${st.daysLeft} 天` : ''}</span>`);
+  const rx = rxStatus(med);
+  let btn = '';
+  if (rx) {
+    if (rx.open) {
+      parts.push(`<span class="worse">慢箋第 ${rx.open.n} 次可以領藥（${fmtMD(rx.open.to)} 前）</span>`);
+      btn = `<button type="button" class="btn small-btn primary" data-act="picked" data-n="${rx.open.n}">已領藥</button>`;
+    } else if (rx.next) parts.push(`慢箋第 ${rx.next.n} 次：${fmtMD(rx.next.from)}–${fmtMD(rx.next.to)} 可領`);
+    else if (rx.missed) parts.push(`<span class="worse">慢箋第 ${rx.missed.n} 次領藥期限已過（${fmtMD(rx.missed.to)}）</span>`);
+    else if (rx.finished) parts.push('慢箋已用完');
+    else parts.push(`慢箋的藥吃到 ${fmtMD(rx.lastDay)}${rx.revisit ? '，記得回診' : ''}`);
+  }
+  return parts.length ? `<div class="meta">${parts.join(' · ')}</div>${btn ? `<div class="supply-actions">${btn}</div>` : ''}` : '';
+}
+
+function renderHomeSupply() {
+  const card = $('#home-supply');
+  const alerts = medSupplyAlerts(local.currentProfileId);
+  card.classList.toggle('hidden', !alerts.length);
+  if (!alerts.length) return;
+  card.innerHTML = `<div class="icon">📦</div><div class="body"><div class="title">${alerts.length === 1 ? '領藥提醒' : `${alerts.length} 項領藥提醒`}</div>
+    <div class="meta">${alerts.slice(0, 3).map((a) => escapeHTML(a.text)).join('<br>')}</div></div><div class="chev">›</div>`;
+}
+
 function renderHome() {
+  renderHomeSupply();
+  renderHomeBp722();
   renderHomeRehab();
   renderHomeBackup();
   renderHomeAdvice();
@@ -431,7 +464,7 @@ function drawChart() {
   const Y = (y) => pad.t + (1 - (y - yMin) / (yMax - yMin)) * (H - pad.t - pad.b);
 
   // 格線與 Y 軸刻度
-  ctx.font = '11px system-ui, sans-serif';
+  ctx.font = `${prefs().large ? 13 : 11}px system-ui, sans-serif`;
   ctx.fillStyle = muted;
   ctx.strokeStyle = border;
   ctx.lineWidth = 1;
@@ -739,12 +772,18 @@ function renderMeds() {
         <div class="main">${escapeHTML(med.name)}${med.dose ? `　${escapeHTML(med.dose)}` : ''}${med.active === false ? '<span class="badge warn">已停用</span>' : ''}</div>
         <div class="meta">${days} ${med.times.join('、')}${med.note ? ' · ' + escapeHTML(med.note) : ''}</div>
         <div class="meta">${due ? `近 7 天服藥率 ${Math.round((taken / due) * 100)}%（${taken}/${due}）` : '近 7 天尚無排程'}</div>
+        ${medSupplyHTML(med)}
       </div>
       <div class="actions">
         <button data-act="edit" aria-label="編輯">✏️</button>
         <button data-act="del" aria-label="刪除">🗑️</button>
       </div>`;
     li.querySelector('[data-act="edit"]').addEventListener('click', () => openMedForm(med));
+    li.querySelector('[data-act="picked"]')?.addEventListener('click', (e) => {
+      markRefillPicked(med, Number(e.currentTarget.dataset.n));
+      toast(`已記錄領藥：${med.name}`);
+      renderMeds();
+    });
     li.querySelector('[data-act="del"]').addEventListener('click', () => {
       if (!confirm(`確定刪除「${med.name}」？`)) return;
       remove('meds', med.id);
@@ -773,6 +812,13 @@ function openMedForm(med) {
   $('#m-note').value = med?.note || '';
   $('#m-start').value = med?.startDate || dayKey(new Date());
   $('#m-active').checked = med ? med.active !== false : true;
+  const stock = med && medStock(med);
+  $('#m-stock').value = stock ? stock.left : '';
+  $('#m-per').value = med?.perDose || '';
+  $('#m-rx-start').value = med?.rx?.start || '';
+  $('#m-rx-days').value = med?.rx?.days || '';
+  $('#m-rx-times').value = med?.rx?.times ? String(med.rx.times) : '';
+  $('#m-extra').open = !!(stock || med?.rx);
   $('#m-times').innerHTML = '';
   (med?.times || ['08:00']).forEach((t) => addTimeInput(t));
   const days = med?.days || [0, 1, 2, 3, 4, 5, 6];
@@ -804,6 +850,16 @@ function onSubmitMed(ev) {
   if (!times.length) return toast('請至少設定一個服用時間');
   if (!days.length) return toast('請至少選擇一天');
   const existing = editingMedId && getById('meds', editingMedId);
+  // 剩餘藥量：數字有改才重新起算
+  const stockVal = $('#m-stock').value;
+  const oldStock = existing && medStock(existing);
+  const stockFields = stockVal === '' ? { stock: null, stockDate: null }
+    : oldStock && Number(stockVal) === oldStock.left ? {} : { stock: Number(stockVal), stockDate: dayKey(new Date()) };
+  const rxTimes = Number($('#m-rx-times').value);
+  const rxStart = $('#m-rx-start').value;
+  if (rxTimes && (!rxStart || !Number($('#m-rx-days').value))) return toast('慢性處方箋請填寫第一次領藥日與每次天數');
+  const rx = rxTimes ? { start: rxStart, days: Number($('#m-rx-days').value), times: rxTimes,
+    picked: existing?.rx?.start === rxStart ? existing.rx.picked || [] : [] } : null;
   upsert('meds', {
     ...(existing || { id: uid(), profileId: local.currentProfileId, createdAt: new Date().toISOString() }),
     name: $('#m-name').value.trim(),
@@ -812,6 +868,8 @@ function onSubmitMed(ev) {
     startDate: $('#m-start').value || null,
     active: $('#m-active').checked,
     times, days,
+    perDose: Number($('#m-per').value) || null,
+    ...stockFields, rx,
   });
   toast(existing ? '已更新藥物' : '已新增藥物');
   closeMedForm();
@@ -1454,7 +1512,7 @@ function nativeReminderItems() {
       });
     }
   }
-  items.push(...rehabReminderItems(NATIVE_HORIZON_DAYS));
+  items.push(...rehabReminderItems(NATIVE_HORIZON_DAYS), ...bp722ReminderItems(NATIVE_HORIZON_DAYS), ...medSupplyReminderItems(NATIVE_HORIZON_DAYS));
   // 系統對每個 App 的預約通知數量有上限（iOS 只保留最近 64 個），只排最近的；每月回顧一定保留
   const limit = Native.platform === 'ios' ? 60 : 120;
   items.sort((a, b) => a.at - b.at);
@@ -1722,6 +1780,7 @@ function renderSettings() {
   renderCloudBackup();
   renderStorageStatus();
   renderTherapistSettings();
+  renderPrefsSettings();
 }
 
 function download(filename, content, mime) {
@@ -2083,6 +2142,10 @@ async function init() {
   $('#h-filter').add(new Option('🧪 檢驗報告', 'lab'));
   $('#h-filter').add(new Option('🧘 復健（評估、治療、安全檢查）', 'rehab'));
   bindRehab();
+  bindBp722();
+  bindVisit();
+  $('#home-supply').addEventListener('click', () => showView('meds'));
+  bindPrefs();
 
   document.querySelectorAll('.tabbar button').forEach((b) =>
     b.addEventListener('click', () => {
@@ -2257,7 +2320,7 @@ async function init() {
 
   // 從通知點「已服用」開啟 App 時
   const params = new URLSearchParams(location.search);
-  const initialView = { '#meds': 'meds', '#advice': 'advice', '#labs': 'labs', '#rehab': 'rehab' }[location.hash] || 'home';
+  const initialView = { '#meds': 'meds', '#advice': 'advice', '#labs': 'labs', '#rehab': 'rehab', '#bp722': 'bp722' }[location.hash] || 'home';
   showView(initialView);
   // 治療師的計畫或個案的回報連結（資料在 # 後面）：讀取後從網址列移除
   const openRehabHash = () => {
@@ -2286,13 +2349,15 @@ async function init() {
   const onRehabReminder = (msg) => { toast(`${msg.title}　${msg.body}`); if (currentView === 'home' || currentView === 'rehab') renderView(); };
   checkReminders(onInAppReminder);
   checkRehabReminders(onRehabReminder);
-  setInterval(() => { checkReminders(onInAppReminder); checkRehabReminders(onRehabReminder); }, 30e3);
+  checkBp722Reminders(onRehabReminder);
+  setInterval(() => { checkReminders(onInAppReminder); checkRehabReminders(onRehabReminder); checkBp722Reminders(onRehabReminder); }, 30e3);
   checkMonthlyReminder();
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible') return;
     scheduleNativeReminders(0); // 補上已響過的通知，維持未來 14 天的提醒
     checkReminders(onInAppReminder);
     checkRehabReminders(onRehabReminder);
+    checkBp722Reminders(onRehabReminder);
     checkMonthlyReminder();
     if (currentView === 'home' || currentView === 'meds' || currentView === 'rehab') renderView();
     Sync.schedule(0);

@@ -48,10 +48,27 @@ function rehabDay(pid, date) {
     .map((x) => ({ x, done: logs.get(`${x.id}@${date}`) || 0, target: x.perDay || 1 }));
 }
 
-function logExercise(x, date, delta) {
+/** 完成或取消一回；fb = { p: 運動時疼痛 0–10, d: 'easy' | 'ok' | 'hard' }（跟著做計時後填寫） */
+function logExercise(x, date, delta, fb = null) {
   const id = `${x.id}@${date}`;
-  const count = Math.max(0, Math.min(x.perDay || 1, (getById('exlogs', id)?.count || 0) + delta));
-  return upsert('exlogs', { id, profileId: x.profileId, exerciseId: x.id, date, count, at: Date.now() });
+  const old = getById('exlogs', id);
+  const count = Math.max(0, Math.min(x.perDay || 1, (old?.count || 0) + delta));
+  const fbs = [...(old?.fb || []), ...(fb ? [{ ...fb, at: Date.now() }] : [])].slice(-5);
+  return upsert('exlogs', { id, profileId: x.profileId, exerciseId: x.id, date, count, at: Date.now(), ...(fbs.length ? { fb: fbs } : {}) });
+}
+
+const DIFFICULTY = [['easy', '太簡單'], ['ok', '剛好'], ['hard', '太難']];
+
+/** 某項運動在 from 之後的感受回報：{ pain: 平均疼痛, d: [太簡單, 剛好, 太難] 次數, last } */
+function exerciseFeedback(x, from = '') {
+  const fbs = live('exlogs').filter((l) => l.exerciseId === x.id && l.date >= from && l.fb).flatMap((l) => l.fb);
+  if (!fbs.length) return x.fbReport && x.fbReport.at && from <= dateKey(new Date(x.fbReport.at)) ? { ...x.fbReport, last: null } : null;
+  const pains = fbs.map((f) => f.p).filter((p) => p != null);
+  return {
+    pain: pains.length ? Math.round((pains.reduce((a, b) => a + b, 0) / pains.length) * 10) / 10 : null,
+    d: DIFFICULTY.map(([k]) => fbs.filter((f) => f.d === k).length),
+    last: fbs.sort((a, b) => a.at - b.at)[fbs.length - 1],
+  };
 }
 
 /** from～to（含）有排定的日子裡，完成幾回／應做幾回 */
@@ -374,7 +391,8 @@ function buildReport(pid, days = 28) {
       if (c) any = true;
       counts += exerciseActiveOn(e, d) || c ? String(c) : '-';
     }
-    if (e.active !== false || any) x.push([e.id, e.name, e.sets || 0, e.reps || 0, e.holdSec || 0, e.perDay || 1, counts]);
+    const fb = exerciseFeedback(e, from);
+    if (e.active !== false || any) x.push([e.id, e.name, e.sets || 0, e.reps || 0, e.holdSec || 0, e.perDay || 1, counts, fb?.pain ?? -1, fb ? fb.d : 0]);
   }
   const pain = painEntries(pid).filter((e) => e.time.slice(0, 10) >= from).map((e) => {
     const [h, m] = e.time.slice(11, 16).split(':').map(Number);
@@ -404,9 +422,10 @@ function readReport(o) {
     key: cleanStr(o.k, 20).replace(/\W/g, ''), caseId: cleanId(o.c), name: cleanStr(o.n, 40) || '個案',
     sex: o.sx === 'M' || o.sx === 'F' ? o.sx : '', birthYear: cleanNum(o.by, 0, 2100) || null,
     at: cleanNum(o.t, 0, 1e14), from: o.d, days, nextVisit: cleanDate(o.nv), therapist: cleanStr(o.th, 40),
-    exercises: cleanArr(o.x, 30).map(([id, name, sets, reps, hold, perDay, counts]) => ({
+    exercises: cleanArr(o.x, 30).map(([id, name, sets, reps, hold, perDay, counts, pain, diff]) => ({
       id: cleanId(id), name: cleanStr(name, 40), sets: cleanNum(sets, 0, 99), reps: cleanNum(reps, 0, 999), holdSec: cleanNum(hold, 0, 3600),
       perDay: cleanNum(perDay, 1, 3) || 1, counts: cleanStr(counts, days).replace(/[^0-9-]/g, '-'),
+      fb: Array.isArray(diff) ? { pain: pain >= 0 ? cleanNum(pain, 0, 10) : null, d: [0, 1, 2].map((i) => cleanNum(diff[i], 0, 999)) } : null,
     })).filter((x) => x.id && x.name),
     pain: cleanArr(o.p, 600).map(([i, min, score, site, ctx]) => ({
       i: cleanNum(i, 0, days - 1), min: cleanNum(min, 0, 1439), score: cleanNum(score, 0, 10), site: cleanStr(site, 60), context: ctxKeys.has(ctx) ? ctx : '',
@@ -464,11 +483,13 @@ function importReport(rep, target) {
     const firstIdx = x.counts.search(/\d/);
     const first = firstIdx >= 0 ? day(firstIdx) : rep.from;
     const own = getById('exercises', exId);
+    const fbReport = x.fb ? { ...x.fb, at: rep.at } : undefined; // 個案的運動感受（治療師端沒有逐次紀錄，只存摘要）
     if (!own) {
       exRecs.push({ id: exId, profileId: pid, name: x.name, sets: x.sets, reps: x.reps, holdSec: x.holdSec, perDay: x.perDay,
-        days: [0, 1, 2, 3, 4, 5, 6], note: '', video: '', active: true, startDate: first, createdAt: nowIso });
-    } else if (own.startDate && first < own.startDate) {
-      exRecs.push({ ...own, startDate: first }); // 讓完成率涵蓋個案開始做的日子
+        days: [0, 1, 2, 3, 4, 5, 6], note: '', video: '', active: true, startDate: first, createdAt: nowIso, ...(fbReport ? { fbReport } : {}) });
+    } else if ((own.startDate && first < own.startDate) || fbReport) {
+      // 讓完成率涵蓋個案開始做的日子
+      exRecs.push({ ...own, startDate: own.startDate && first < own.startDate ? first : own.startDate, ...(fbReport ? { fbReport } : {}) });
     }
     [...x.counts].forEach((c, i) => {
       if (c === '-') return;
