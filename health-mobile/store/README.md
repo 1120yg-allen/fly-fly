@@ -1,6 +1,6 @@
 # App Store 上架資料
 
-這裡整理了送審時在 App Store Connect 要填的內容，可以直接複製貼上。截圖在 [`screenshots/`](screenshots/)（1320 × 2868，iPhone 6.9 吋）。
+這裡整理了送審時在 App Store Connect 要填的內容，可以直接複製貼上。截圖在 [`screenshots/`](screenshots/)（1320 × 2868，iPhone 6.9 吋，共 8 張；App Store 最多可上傳 10 張），[`preview/`](preview/) 是合併的預覽圖。
 
 ## 基本資料
 
