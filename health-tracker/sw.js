@@ -1,5 +1,5 @@
 // 離線快取：先回應快取，同時在背景更新
-const CACHE = 'health-tracker-v13';
+const CACHE = 'health-tracker-v14';
 const ASSETS = ['./', 'index.html', 'styles.css', 'native.js', 'store.js', 'sync.js', 'meds.js', 'lab-catalog.js', 'labs.js', 'ocr.js', 'advice.js', 'config.js', 'line.js', 'integrations.js', 'prefs.js', 'rehab-catalog.js', 'rehab.js', 'rehab-ui.js', 'bp722.js', 'visit.js', 'app.js', 'manifest.json', 'icon.svg', 'privacy.html', 'support.html', 'doc.css', 'handoff.html'];
 
 self.addEventListener('install', (e) => {

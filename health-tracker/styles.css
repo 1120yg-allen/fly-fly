@@ -2,7 +2,7 @@
   --bg: #f4f6f8;
   --card: #ffffff;
   --text: #1f2933;
-  --muted: #6b7785;
+  --muted: #5f6b79; /* 在背景色上對比 ≥ 4.5:1 */
   --border: #e3e8ee;
   --primary: #0f766e;
   --primary-ink: #ffffff;
@@ -47,7 +47,7 @@ body {
 }
 .topbar-actions { display: flex; align-items: center; gap: 2px; }
 .profile-switch {
-  width: auto; max-width: 60vw; background: rgba(255,255,255,.15); color: inherit;
+  width: auto; max-width: 60vw; background: rgba(0,0,0,.22); color: inherit;
   border: 1px solid rgba(255,255,255,.35); border-radius: 999px; padding: 6px 12px; font-weight: 600;
 }
 .profile-switch option { color: #1f2933; background: #fff; }
@@ -93,7 +93,7 @@ select, input, textarea {
   width: 100%; font: inherit; color: var(--text); background: var(--bg);
   border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px;
 }
-.chart-controls select { width: auto; flex: 1 1 140px; background: var(--card); }
+.chart-controls select { width: auto; min-width: 0; max-width: 100%; flex: 1 1 140px; background: var(--card); }
 textarea { resize: vertical; }
 
 .form { display: grid; gap: 12px; }
@@ -208,10 +208,8 @@ textarea { resize: vertical; }
 .lab-cat > summary::-webkit-details-marker { display: none; }
 .lab-cat > summary::after { content: '›'; margin-left: auto; color: var(--muted); transition: transform .15s; font-size: 1.2rem; }
 .lab-cat[open] > summary::after { transform: rotate(90deg); }
-.lab-cat-name {
-  background: none; border: 0; padding: 0; font: inherit; font-weight: 600; color: var(--text);
-  cursor: pointer; text-align: left;
-}
+.lab-cat-name { font-weight: 600; color: var(--text); }
+.lab-cat-info { display: block; margin: 0 14px 4px; padding: 8px 0; min-height: 36px; background: none; border: 0; font: inherit; font-size: .9rem; color: var(--primary); cursor: pointer; text-align: left; }
 .info-dot { color: var(--muted); font-size: .8rem; margin-left: 4px; font-weight: 400; }
 .lab-cat-count { font-size: .78rem; color: var(--muted); }
 .lab-rows { list-style: none; margin: 0; padding: 0 14px 6px; }
@@ -471,3 +469,9 @@ html.hide-meds #home-supply { display: none !important; }
 #f-fields input[type="number"] { font-size: 1.3rem; font-weight: 600; padding: 12px; }
 .tabbar button.active span { background: color-mix(in srgb, var(--primary) 16%, transparent); border-radius: 999px; padding: 2px 14px; }
 .home-group .lab-home { margin-top: 0; }
+
+/* ---------- 無障礙：可按範圍至少 24px、窄螢幕不擠 ---------- */
+.pain-scale { grid-template-columns: repeat(auto-fit, minmax(34px, 1fr)); }
+details > summary { min-height: 32px; padding-top: 6px; padding-bottom: 6px; }
+.rh-ex a.meta { padding: 4px 0; min-height: 28px; }
+.howto li > a, .small li > a { display: inline-block; padding: 4px 0; }

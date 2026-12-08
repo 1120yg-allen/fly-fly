@@ -149,7 +149,7 @@ function renderBp722() {
   body.innerHTML = `
     <div class="card">
       <p class="small">${st.done ? '7 天量測已結束' : `第 ${Math.max(1, st.day + 1)} 天（${fmtShortDate(st.start)}–${fmtShortDate(st.end)}）`}</p>
-      <table class="b7-table"><thead><tr><th></th><th>早上</th><th>晚上</th></tr></thead><tbody>${rows}</tbody></table>
+      <table class="b7-table"><thead><tr><th scope="col">日期</th><th scope="col">早上</th><th scope="col">晚上</th></tr></thead><tbody>${rows}</tbody></table>
     </div>
     ${st.done ? '' : `<div class="form-actions wrap"><button type="button" id="btn-b7-add" class="btn primary">記錄這次量測</button></div>`}
     <form id="b7-form" class="card form hidden">

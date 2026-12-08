@@ -56,6 +56,17 @@ module.exports = {
     assert.match(await text(p, '#hello-sub'), /今天還有 1 件事/);
   },
 
+  async '檢驗分類可以展開，並能查看分類說明'({ browser, base }) {
+    const p = await newPage(browser, base);
+    await p.click('.tabbar [data-view=labs]');
+    await p.check('#lab-show-all');
+    await p.click('.lab-cat >> nth=0 >> summary');
+    await p.click('.lab-cat-info >> nth=0');
+    assert.ok(await p.evaluate(() => $('#info-sheet').open));
+    assert.ok((await p.textContent('#sheet-title')).length > 0);
+    assert.deepEqual(p.errors, []);
+  },
+
   async '新增藥物'({ browser, base }) {
     const p = await newPage(browser, base);
     await p.click('.tabbar [data-view=meds]');

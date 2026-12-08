@@ -1014,10 +1014,11 @@ function renderLabs() {
     det.open = !!q || !showAll || withData > 0;
     det.innerHTML = `
       <summary>
-        <button type="button" class="lab-cat-name" data-cat="${cat.key}">${escapeHTML(cat.name)}<span class="info-dot" aria-hidden="true">ⓘ</span></button>
+        <span class="lab-cat-name">${escapeHTML(cat.name)}</span>
         ${warn ? `<span class="badge warn">${warn} 項需注意</span>` : ''}
         <span class="lab-cat-count">${withData ? `${withData}/${items.length}` : `${items.length} 項`}</span>
       </summary>
+      <button type="button" class="lab-cat-info" data-cat="${cat.key}">ⓘ 什麼是${escapeHTML(cat.name)}？</button>
       <ul class="lab-rows">${items.map((it, i) => {
         const cur = latest[it.key];
         const st = statuses[i];
@@ -1107,9 +1108,10 @@ function renderLabEditor() {
     det.open = !!q || filled > 0;
     det.innerHTML = `
       <summary>
-        <button type="button" class="lab-cat-name" data-cat="${cat.key}">${escapeHTML(cat.name)}<span class="info-dot" aria-hidden="true">ⓘ</span></button>
+        <span class="lab-cat-name">${escapeHTML(cat.name)}</span>
         <span class="lab-cat-count">${filled ? `已填 ${filled}/${items.length}` : `${items.length} 項`}</span>
       </summary>
+      <button type="button" class="lab-cat-info" data-cat="${cat.key}">ⓘ 什麼是${escapeHTML(cat.name)}？</button>
       <ul class="lab-rows">${items.map((it) => {
         const v = labEdit.values[it.key];
         const isText = it.kind === 'text';

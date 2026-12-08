@@ -225,7 +225,7 @@ spo2: {
 
 ## 自動測試
 
-[`../tests`](../tests) 是用 Playwright 寫的瀏覽器測試，涵蓋基本功能、備份還原、LINE、手機 App（模擬）、復健、722、門診報告、領藥提醒與顯示設定。每次推送到 GitHub 時由 `.github/workflows/test.yml` 自動執行。本機執行：
+[`../tests`](../tests) 是用 Playwright 寫的瀏覽器測試，涵蓋基本功能、備份還原、LINE、手機 App（模擬）、復健、722、門診報告、領藥提醒與顯示設定；另外用 axe-core 檢查每個畫面在淺色、深色與大字窄螢幕下的無障礙（文字對比、標籤、ARIA），並確認沒有超出螢幕的元素、按鈕可按範圍至少 24×24px。每次推送到 GitHub 時由 `.github/workflows/test.yml` 自動執行。本機執行：
 
 ```bash
 cd tests
