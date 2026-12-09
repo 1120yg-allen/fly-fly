@@ -1,0 +1,807 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0f766e">
+  <title>健康紀錄</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon.svg">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <select id="profile-switch" class="profile-switch" aria-label="切換成員"></select>
+    <div class="topbar-actions">
+      <button id="btn-sync" class="icon-btn sync-indicator hidden" aria-label="同步狀態" title="同步狀態">☁︎</button>
+      <button id="btn-settings" class="icon-btn" aria-label="設定">⚙︎</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- 總覽 -->
+    <section id="view-home" class="view active">
+      <div class="hello">
+        <div id="hello-title" class="hello-title"></div>
+        <div id="hello-sub" class="hello-sub"></div>
+      </div>
+
+      <h2 class="section-title">快速記錄</h2>
+      <div id="quick-add" class="quick-grid"></div>
+
+      <div id="home-today" class="home-group">
+        <h2 class="section-title">今天要做的事</h2>
+        <div id="home-meds" class="hidden">
+          <div class="card"><div class="card-title">💊 今天的藥</div><ul id="home-dose-list" class="dose-list"></ul></div>
+        </div>
+        <button id="home-rehab" class="card lab-home hidden" type="button"></button>
+        <button id="home-bp722" class="card lab-home hidden" type="button"></button>
+        <button id="home-supply" class="card lab-home hidden" type="button"></button>
+      </div>
+
+      <div id="home-notices" class="home-group">
+        <h2 class="section-title">提醒</h2>
+        <button id="home-advice" class="card lab-home hidden" type="button"></button>
+        <button id="home-lab" class="card lab-home hidden" type="button"></button>
+        <button id="home-backup" class="card lab-home hidden" type="button"></button>
+      </div>
+
+      <h2 class="section-title">最新數據</h2>
+      <div id="summary" class="summary-grid"></div>
+      <p id="summary-empty" class="card muted small hidden">還沒有任何紀錄。點上方「快速記錄」的項目，就能開始記錄。</p>
+
+      <div id="home-trend">
+      <h2 class="section-title">趨勢</h2>
+      <div class="chart-controls">
+        <select id="chart-metric" aria-label="指標"></select>
+        <select id="chart-range" aria-label="期間">
+          <option value="7">近 7 天</option>
+          <option value="30" selected>近 30 天</option>
+          <option value="90">近 90 天</option>
+          <option value="365">近一年</option>
+        </select>
+      </div>
+      <div class="card chart-card">
+        <canvas id="chart" height="220"></canvas>
+        <p id="chart-empty" class="muted hidden">此期間沒有資料</p>
+        <p id="chart-stats" class="muted small"></p>
+      </div>
+      </div>
+      <button id="btn-visit" class="card lab-home" type="button">
+        <div class="icon">🩺</div>
+        <div class="body"><div class="title">門診報告</div><div class="meta">把最近的血壓、血糖、用藥與檢驗整理成一頁，回診時給醫師看</div></div>
+        <div class="chev">›</div>
+      </button>
+    </section>
+
+    <!-- 門診報告 -->
+    <section id="view-visit" class="view">
+      <div class="form-actions wrap no-print">
+        <button type="button" class="btn ghost" data-back="home">‹ 返回總覽</button>
+        <select id="v-range" aria-label="期間"><option value="30" selected>近 30 天</option><option value="90">近 90 天</option><option value="180">近半年</option></select>
+        <button type="button" id="btn-v-print" class="btn">列印／存成 PDF</button>
+      </div>
+      <div id="v-body" class="report"></div>
+      <div id="v-ai" class="card ai-card"></div>
+      <h3 class="section-title">想問醫師的問題</h3>
+      <div class="card form">
+        <textarea id="v-notes" rows="3" maxlength="500" placeholder="例如：最近早上頭暈、藥可以飯後吃嗎？"></textarea>
+        <p class="muted small no-print">會自動儲存，回診時打開這一頁就能看到。</p>
+      </div>
+      <p class="muted small">本報告由個人在「健康紀錄」App 中記錄產生，數值判讀僅供參考，請以醫師評估為準。</p>
+    </section>
+
+    <!-- 新增紀錄 -->
+    <section id="view-add" class="view">
+      <h2 class="section-title" id="form-title">新增紀錄</h2>
+      <form id="entry-form" class="card form">
+        <div>
+          <div class="field-label">要記錄什麼？</div>
+          <div id="f-type-grid" class="quick-grid compact" role="radiogroup" aria-label="紀錄類型"></div>
+          <select id="f-type" required hidden aria-hidden="true"></select>
+        </div>
+        <div id="f-fields"></div>
+        <p id="f-722-hint" class="muted small hidden">想知道真正的血壓？醫師建議在家連續量 7 天。<button type="button" id="btn-f-722" class="link-btn">使用 722 居家量血壓 ›</button></p>
+        <label>時間（預設為現在）
+          <input type="datetime-local" id="f-time" required>
+        </label>
+        <label>備註（選填）
+          <textarea id="f-note" rows="2" placeholder="例如：飯後、運動後、感冒中…"></textarea>
+        </label>
+        <div class="form-actions">
+          <button type="button" id="btn-cancel-edit" class="btn ghost hidden">取消編輯</button>
+          <button type="submit" class="btn primary">儲存</button>
+        </div>
+        <p id="form-hint" class="hint"></p>
+      </form>
+    </section>
+
+    <!-- 服藥 -->
+    <section id="view-meds" class="view">
+      <div id="notify-banner" class="card banner hidden">
+        <p id="notify-text" class="small"></p>
+        <div class="form-actions wrap">
+          <button id="btn-notify" class="btn primary">開啟通知</button>
+          <button id="btn-ics" class="btn">匯出到行事曆</button>
+        </div>
+      </div>
+
+      <h2 class="section-title">今日服藥 <span id="meds-date" class="muted small"></span></h2>
+      <div class="card"><ul id="dose-list" class="dose-list"></ul>
+        <p id="dose-empty" class="muted small hidden">今天沒有需要服用的藥物</p>
+      </div>
+
+      <h2 class="section-title">藥物清單</h2>
+      <ul id="med-list" class="history"></ul>
+      <p id="med-empty" class="muted small hidden">還沒有設定任何藥物</p>
+      <div class="form-actions wrap">
+        <button id="btn-add-med" class="btn primary">＋ 新增藥物</button>
+      </div>
+
+      <form id="med-form" class="card form hidden">
+        <h3 id="med-form-title" class="form-heading">新增藥物</h3>
+        <label>藥名
+          <input type="text" id="m-name" required maxlength="60" placeholder="例如：降血壓藥、維他命 D">
+        </label>
+        <label>劑量
+          <input type="text" id="m-dose" maxlength="40" placeholder="例如：1 顆、5 ml">
+        </label>
+        <div>
+          <div class="field-label">服用時間</div>
+          <div id="m-times" class="times"></div>
+          <button type="button" id="btn-add-time" class="btn small-btn">＋ 新增時間</button>
+        </div>
+        <div>
+          <div class="field-label">服用日</div>
+          <div id="m-days" class="days"></div>
+        </div>
+        <label>開始日期
+          <input type="date" id="m-start">
+        </label>
+        <label>備註
+          <input type="text" id="m-note" maxlength="100" placeholder="例如：飯後、睡前、搭配開水">
+        </label>
+        <details class="howto" id="m-extra">
+          <summary>剩餘藥量與慢性處方箋（選填）</summary>
+          <div class="row">
+            <label>目前剩幾顆<input type="number" id="m-stock" min="0" max="9999" step="0.25" inputmode="decimal"></label>
+            <label>每次吃幾顆<input type="number" id="m-per" min="0.25" max="20" step="0.25" inputmode="decimal" placeholder="1"></label>
+          </div>
+          <p class="muted small">依「已服用」紀錄自動扣除，剩 7 天以內會提醒你補藥。</p>
+          <div class="field-label">慢性處方箋</div>
+          <div class="row3">
+            <label>第一次領藥日<input type="date" id="m-rx-start"></label>
+            <label>每次天數<input type="number" id="m-rx-days" min="7" max="90" step="1" inputmode="numeric" placeholder="28"></label>
+            <label>可領幾次<select id="m-rx-times"><option value="">不是慢箋</option><option value="2">2 次</option><option value="3">3 次</option><option value="4">4 次</option></select></label>
+          </div>
+          <p class="muted small">第 2 次起，可在前一次的藥吃完前 10 天內領藥，App 會在可以領的第一天提醒你。實際日期以藥局為準。</p>
+        </details>
+        <label class="check"><input type="checkbox" id="m-active" checked> 啟用提醒</label>
+        <div class="form-actions">
+          <button type="button" id="btn-cancel-med" class="btn ghost">取消</button>
+          <button type="submit" class="btn primary">儲存</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- 復健 -->
+    <section id="view-rehab" class="view">
+      <div id="rh-therapist" class="card banner hidden">
+        <p class="small"><strong>治療師工具</strong>　目前個案：<span id="rh-case-name"></span></p>
+        <div class="form-actions wrap">
+          <button type="button" id="btn-rh-send-plan" class="btn primary">傳計畫給個案</button>
+          <button type="button" id="btn-rh-plan2" class="btn">編輯計畫與回診</button>
+        </div>
+      </div>
+      <div id="rh-safety" class="card banner hidden"></div>
+      <button id="rh-plan-info" class="card lab-home hidden" type="button"></button>
+
+      <h2 class="section-title">今日居家運動 <span id="rh-date" class="muted small"></span></h2>
+      <div class="card">
+        <ul id="rh-today" class="dose-list"></ul>
+        <p id="rh-today-empty" class="muted small hidden"></p>
+        <p id="rh-week" class="muted small"></p>
+      </div>
+      <div class="form-actions wrap">
+        <button type="button" id="btn-rh-plan" class="btn">編輯運動計畫</button>
+        <button type="button" id="btn-rh-ics" class="btn">匯出提醒到行事曆</button>
+      </div>
+
+      <h2 class="section-title">疼痛紀錄</h2>
+      <form id="rh-pain-form" class="card form">
+        <div>
+          <div class="field-label">現在的疼痛程度（0 = 不痛，10 = 能想像的最痛）</div>
+          <div id="rh-pain-scale" class="pain-scale"></div>
+        </div>
+        <div>
+          <div class="field-label">部位（可複選）</div>
+          <div id="rh-pain-regions" class="days"></div>
+        </div>
+        <div>
+          <div class="field-label">左右（選填）</div>
+          <div id="rh-pain-sides" class="days"></div>
+        </div>
+        <label>什麼時候痛
+          <select id="rh-pain-context"><option value="">未選擇</option></select>
+        </label>
+        <label>備註
+          <input type="text" id="rh-pain-note" maxlength="100" placeholder="例如：久坐後、爬樓梯時">
+        </label>
+        <div class="form-actions"><button type="submit" class="btn primary">記錄疼痛</button></div>
+        <div id="rh-pain-summary" class="pain-summary"></div>
+      </form>
+
+      <h2 class="section-title">評估與進步</h2>
+      <ul id="rh-assess-list" class="history"></ul>
+      <p id="rh-assess-empty" class="muted small hidden">還沒有評估紀錄。治療師幫你量的關節角度、肌力或功能測試，可以記在這裡追蹤進步。</p>
+      <div class="form-actions wrap"><button type="button" id="btn-rh-add-assess" class="btn">＋ 新增評估</button></div>
+      <form id="rh-assess-form" class="card form hidden">
+        <h3 class="form-heading">新增評估</h3>
+        <label>項目
+          <select id="ra-test" required></select>
+        </label>
+        <p id="ra-ref" class="muted small field-note"></p>
+        <label id="ra-label-wrap" class="hidden"><span id="ra-label-text">名稱</span>
+          <input type="text" id="ra-label" maxlength="40">
+        </label>
+        <div class="row">
+          <label id="ra-side-wrap">左右
+            <select id="ra-side"><option value="">不分</option><option value="L">左</option><option value="R">右</option></select>
+          </label>
+          <label>日期
+            <input type="date" id="ra-date" required>
+          </label>
+        </div>
+        <div class="row">
+          <label>數值 <span id="ra-unit-text"></span>
+            <input type="number" id="ra-value" required inputmode="decimal">
+          </label>
+          <label id="ra-unit-wrap" class="hidden">單位
+            <input type="text" id="ra-unit" maxlength="10" placeholder="例如：公分">
+          </label>
+        </div>
+        <label id="ra-dir-wrap" class="hidden">數值越高代表
+          <select id="ra-dir"><option value="up">越好</option><option value="down">越差</option></select>
+        </label>
+        <div class="form-actions">
+          <button type="button" id="btn-ra-cancel" class="btn ghost">取消</button>
+          <button type="submit" class="btn primary">儲存</button>
+        </div>
+      </form>
+
+      <h2 class="section-title">安全檢查</h2>
+      <div id="rh-flags" class="card flag-card"></div>
+
+      <h2 class="section-title">治療紀錄</h2>
+      <ul id="rh-session-list" class="history"></ul>
+      <p id="rh-session-empty" class="muted small hidden">還沒有治療紀錄。每次回診後記下做了哪些治療、治療師的叮嚀，下次就不會忘。</p>
+      <div class="form-actions wrap"><button type="button" id="btn-rh-add-session" class="btn">＋ 新增治療紀錄</button></div>
+      <form id="rh-session-form" class="card form hidden">
+        <h3 class="form-heading">新增治療紀錄</h3>
+        <div class="row">
+          <label>日期
+            <input type="date" id="rs-date" required>
+          </label>
+          <label>類型
+            <select id="rs-kind"></select>
+          </label>
+        </div>
+        <div>
+          <div class="field-label">治療內容</div>
+          <div id="rs-items" class="days"></div>
+        </div>
+        <div class="row">
+          <label>治療前疼痛
+            <select id="rs-before"></select>
+          </label>
+          <label>治療後疼痛
+            <select id="rs-after"></select>
+          </label>
+        </div>
+        <label>備註
+          <textarea id="rs-note" rows="2" maxlength="300" placeholder="治療師的叮嚀、要注意的動作…"></textarea>
+        </label>
+        <label>下次回診日期
+          <input type="date" id="rs-next">
+        </label>
+        <div class="form-actions">
+          <button type="button" id="btn-rs-cancel" class="btn ghost">取消</button>
+          <button type="submit" class="btn primary">儲存</button>
+        </div>
+      </form>
+
+      <h2 class="section-title">與治療師分享</h2>
+      <div class="card form">
+        <p class="muted small">把最近 4 週的居家運動完成率、疼痛變化、評估結果和安全檢查整理成一頁報告。回報時資料只放在連結裡，不會上傳到伺服器。</p>
+        <div class="form-actions wrap">
+          <button type="button" id="btn-rh-preview" class="btn">預覽報告</button>
+          <button type="button" id="btn-rh-send-report" class="btn primary">回報給治療師</button>
+        </div>
+        <details class="howto">
+          <summary>收到治療師或個案傳來的連結？</summary>
+          <p class="muted small">在 LINE 裡直接點開即可。如果連結開在別的瀏覽器，或你使用手機 App，可以把整段連結貼在這裡：</p>
+          <textarea id="rh-link-input" rows="2" placeholder="貼上連結" autocomplete="off" spellcheck="false"></textarea>
+          <div class="form-actions"><button type="button" id="btn-rh-open-link" class="btn">開啟</button></div>
+        </details>
+      </div>
+    </section>
+
+    <!-- 722 居家量血壓 -->
+    <section id="view-bp722" class="view">
+      <div class="form-actions"><button type="button" class="btn ghost" data-back="home">‹ 返回總覽</button></div>
+      <h2 class="section-title">722 居家量血壓：<span id="b7-name"></span></h2>
+      <div id="b7-body"></div>
+    </section>
+
+    <!-- 居家運動計畫 -->
+    <section id="view-rh-plan" class="view">
+      <div class="form-actions"><button type="button" class="btn ghost" data-back="rehab">‹ 返回復健</button></div>
+      <h2 class="section-title">居家運動計畫：<span id="rp-name"></span></h2>
+      <ul id="rp-list" class="history"></ul>
+      <p id="rp-empty" class="muted small hidden">還沒有運動項目。請依治療師的指導新增，或請治療師用本 App 傳計畫連結給你。</p>
+      <div class="form-actions wrap"><button type="button" id="btn-rp-add" class="btn primary">＋ 新增運動</button></div>
+      <form id="rp-form" class="card form hidden">
+        <h3 id="rp-form-title" class="form-heading">新增運動</h3>
+        <label>名稱
+          <input type="text" id="rp-ex-name" list="rp-suggest" required maxlength="40" placeholder="例如：橋式">
+        </label>
+        <datalist id="rp-suggest"></datalist>
+        <div class="row3">
+          <label>組數<input type="number" id="rp-sets" min="0" max="99" step="1" inputmode="numeric"></label>
+          <label>每組次數<input type="number" id="rp-reps" min="0" max="999" step="1" inputmode="numeric"></label>
+          <label>每下停（秒）<input type="number" id="rp-hold" min="0" max="3600" step="1" inputmode="numeric"></label>
+        </div>
+        <label>每天做幾回
+          <select id="rp-per"><option value="1">1 回</option><option value="2">2 回</option><option value="3">3 回</option></select>
+        </label>
+        <div>
+          <div class="field-label">哪幾天做</div>
+          <div id="rp-days" class="days"></div>
+        </div>
+        <div class="row">
+          <label>開始日期<input type="date" id="rp-start"></label>
+          <label>結束日期（選填）<input type="date" id="rp-end"></label>
+        </div>
+        <label>動作重點
+          <textarea id="rp-note" rows="3" maxlength="300" placeholder="例如：膝蓋不要超過腳尖、在不痛的範圍內做"></textarea>
+        </label>
+        <label>示範影片網址（選填）
+          <input type="url" id="rp-video" maxlength="300" placeholder="https://">
+        </label>
+        <label class="check"><input type="checkbox" id="rp-active" checked> 進行中</label>
+        <div class="form-actions">
+          <button type="button" id="btn-rp-cancel" class="btn ghost">取消</button>
+          <button type="submit" class="btn primary">儲存</button>
+        </div>
+      </form>
+
+      <h2 class="section-title">提醒與回診</h2>
+      <form id="rp-settings" class="card form">
+        <label class="check"><input type="checkbox" id="rp-remind" checked> 提醒我做居家運動與回診</label>
+        <div>
+          <div class="field-label">提醒時間</div>
+          <div class="row3">
+            <input type="time" id="rp-t1" aria-label="提醒時間 1">
+            <input type="time" id="rp-t2" aria-label="提醒時間 2">
+            <input type="time" id="rp-t3" aria-label="提醒時間 3">
+          </div>
+        </div>
+        <label>下次回診日期
+          <input type="date" id="rp-next">
+        </label>
+        <label id="rp-msg-wrap" class="hidden">給個案的話（會一起傳過去）
+          <textarea id="rp-msg" rows="2" maxlength="300" placeholder="例如：這週先做到不痛的角度就好"></textarea>
+        </label>
+        <div class="form-actions"><button type="submit" class="btn primary">儲存</button></div>
+        <p id="rp-remind-note" class="muted small"></p>
+      </form>
+    </section>
+
+    <!-- 復健報告 -->
+    <section id="view-rh-report" class="view">
+      <div class="form-actions wrap no-print">
+        <button type="button" class="btn ghost" data-back="rehab">‹ 返回</button>
+        <button type="button" id="btn-rr-print" class="btn">列印／存成 PDF</button>
+      </div>
+      <div id="rr-import" class="card form hidden no-print"></div>
+      <div id="rr-body" class="report"></div>
+    </section>
+
+    <!-- 紅旗／黃旗檢查 -->
+    <section id="view-rh-check" class="view">
+      <div class="form-actions"><button type="button" class="btn ghost" data-back="rehab">‹ 返回復健</button></div>
+      <div id="rc-body"></div>
+    </section>
+
+    <!-- 檢驗 -->
+    <section id="view-labs" class="view">
+      <div class="card lab-capture">
+        <div>
+          <h2 class="lab-capture-title">檢驗報告</h2>
+          <p class="muted small">拍下健檢或抽血報告，自動帶入數值。照片只在這台裝置上辨識，不會上傳。</p>
+        </div>
+        <div class="form-actions wrap">
+          <label class="btn primary file-btn" for="lab-camera">拍照辨識</label>
+          <input type="file" id="lab-camera" accept="image/*" capture="environment" hidden>
+          <label class="btn file-btn" for="lab-photo">選擇照片</label>
+          <input type="file" id="lab-photo" accept="image/*" multiple hidden>
+          <button type="button" id="btn-lab-manual" class="btn">手動輸入</button>
+        </div>
+        <div id="ocr-progress" class="ocr-progress" hidden>
+          <div class="ocr-bar"><span id="ocr-bar-fill"></span></div>
+          <p id="ocr-text" class="muted small"></p>
+        </div>
+      </div>
+
+      <div class="lab-tools">
+        <input type="search" id="lab-search" placeholder="搜尋項目，例如 WBC、血糖、肝功能" aria-label="搜尋檢驗項目">
+        <label class="check small"><input type="checkbox" id="lab-show-all"> 顯示全部項目與參考值</label>
+      </div>
+      <div id="lab-summary" class="lab-summary"></div>
+      <p id="lab-empty" class="muted small hidden">還沒有檢驗紀錄。拍下報告或手動輸入後，這裡會依類別顯示最新結果。</p>
+
+      <h2 class="section-title">報告紀錄</h2>
+      <ul id="lab-reports" class="history"></ul>
+    </section>
+
+    <!-- 檢驗報告：確認 / 編輯 -->
+    <section id="view-lab-edit" class="view">
+      <h2 class="section-title" id="lab-edit-title">確認檢驗結果</h2>
+      <div id="lab-ocr-summary" class="card banner hidden"></div>
+      <form id="lab-form" class="form lab-form">
+        <div class="card form">
+          <div class="row">
+            <label>檢驗日期
+              <input type="date" id="lab-date" required>
+            </label>
+            <label>醫院 / 備註
+              <input type="text" id="lab-note" maxlength="60" placeholder="例如：台大醫院健檢">
+            </label>
+          </div>
+          <input type="search" id="lab-edit-search" placeholder="搜尋要輸入的項目" aria-label="搜尋要輸入的項目">
+        </div>
+        <div id="lab-edit-groups" class="lab-summary"></div>
+        <details id="lab-raw" class="card raw-text hidden">
+          <summary>辨識出的原始文字</summary>
+          <pre id="lab-raw-text"></pre>
+        </details>
+        <div class="sticky-actions">
+          <button type="button" id="btn-lab-cancel" class="btn ghost">取消</button>
+          <button type="submit" class="btn primary">儲存報告</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- 健康建議 -->
+    <section id="view-advice" class="view">
+      <div class="advice-head">
+        <h2 class="section-title">每月健康回顧</h2>
+        <select id="advice-month" aria-label="選擇月份"></select>
+      </div>
+      <div id="advice-highlight" class="card advice-highlight"></div>
+
+      <h2 class="section-title" id="advice-overview-title">本月概況</h2>
+      <div class="card">
+        <table class="compare" id="advice-compare"></table>
+        <p id="advice-compare-empty" class="muted small hidden">這個月還沒有健康紀錄。</p>
+        <p id="advice-coverage" class="muted small"></p>
+      </div>
+
+      <div class="advice-filter" role="group" aria-label="建議分類">
+        <button type="button" class="chip" data-area="" aria-pressed="true">全部</button>
+        <button type="button" class="chip" data-area="diet" aria-pressed="false">飲食</button>
+        <button type="button" class="chip" data-area="sleep" aria-pressed="false">睡眠</button>
+        <button type="button" class="chip" data-area="exercise" aria-pressed="false">運動</button>
+        <button type="button" class="chip" data-area="followup" aria-pressed="false">追蹤</button>
+      </div>
+      <div id="advice-list" class="advice-list"></div>
+
+      <h2 class="section-title">每月提醒</h2>
+      <div class="card form">
+        <div class="row">
+          <label>每月提醒日
+            <select id="advice-day"></select>
+          </label>
+          <label class="check advice-toggle"><input type="checkbox" id="advice-enabled"> 開啟提醒</label>
+        </div>
+        <p class="muted small">到了每月的提醒日，打開 App 時會產生上個月與本月的回顧並提醒你查看。App 關閉時無法跳通知，建議匯出到手機行事曆。</p>
+        <div class="form-actions wrap">
+          <button type="button" id="btn-advice-ics" class="btn">匯出到行事曆</button>
+        </div>
+      </div>
+      <p class="muted small disclaimer">建議依台灣國民健康署、台灣相關醫學會，以及美國飲食、身體活動、睡眠等公開指引，根據你的紀錄自動整理，屬一般性衛教資訊，不能取代醫師或營養師的個別建議。已在治療中的疾病，請依醫囑調整。</p>
+    </section>
+
+    <!-- 歷史 -->
+    <section id="view-history" class="view">
+      <h2 class="section-title">歷史紀錄</h2>
+      <div class="chart-controls">
+        <select id="h-filter" aria-label="篩選類型"><option value="">全部類型</option></select>
+      </div>
+      <ul id="history" class="history"></ul>
+      <p id="history-empty" class="muted hidden">還沒有任何紀錄，先去「新增」吧！</p>
+    </section>
+
+    <!-- 設定 -->
+    <section id="view-settings" class="view">
+      <h2 class="section-title">家庭成員</h2>
+      <ul id="profile-list" class="history"></ul>
+      <div class="form-actions wrap">
+        <button id="btn-add-profile" class="btn">＋ 新增成員</button>
+      </div>
+
+      <form id="profile-form" class="card form hidden">
+        <h3 id="profile-form-title" class="form-heading">編輯成員</h3>
+        <label>名稱
+          <input type="text" id="p-name" required maxlength="20" placeholder="例如：媽媽、小明">
+        </label>
+        <div>
+          <div class="field-label">頭像</div>
+          <div id="p-avatars" class="avatars"></div>
+        </div>
+        <div class="row">
+          <label>生理性別
+            <select id="p-sex">
+              <option value="">未設定</option>
+              <option value="M">男</option>
+              <option value="F">女</option>
+            </select>
+          </label>
+          <label>出生年（西元）
+            <input type="number" id="p-birth" min="1900" max="2100" step="1" inputmode="numeric" placeholder="例如 1975">
+          </label>
+        </div>
+        <p class="muted small field-note">性別用於判讀檢驗參考值；出生年用於睡眠建議與適用的公費健檢、癌症篩檢提醒。</p>
+        <div class="row">
+          <label>身高 (cm)
+            <input type="number" id="p-height" min="30" max="250" step="0.1" inputmode="decimal">
+          </label>
+          <label>目標體重 (kg)
+            <input type="number" id="p-goal" min="2" max="300" step="0.1" inputmode="decimal">
+          </label>
+        </div>
+        <label>每日飲水目標 (ml)
+          <input type="number" id="p-water" min="0" max="10000" step="1" inputmode="numeric">
+        </label>
+        <div class="form-actions">
+          <button type="button" id="btn-cancel-profile" class="btn ghost">取消</button>
+          <button type="submit" class="btn primary">儲存</button>
+        </div>
+      </form>
+
+      <h2 class="section-title">資料保存狀態</h2>
+      <div class="card form" id="storage-card">
+        <ul class="storage-status">
+          <li><span>儲存位置</span><strong id="st-backend"></strong></li>
+          <li><span>長期保存</span><strong id="st-persist"></strong></li>
+          <li><span>已使用空間</span><strong id="st-usage"></strong></li>
+          <li><span>上次備份</span><strong id="st-backup"></strong></li>
+        </ul>
+        <div class="form-actions wrap">
+          <button type="button" id="btn-persist" class="btn hidden">申請長期保存</button>
+          <button type="button" id="btn-backup-now" class="btn">立即備份</button>
+        </div>
+        <p id="st-tip" class="muted small"></p>
+      </div>
+
+      <h2 class="section-title">資料儲存方式</h2>
+      <div class="card form">
+        <label class="check"><input type="radio" name="storage-mode" value="local"> 只存在這台裝置（預設）</label>
+        <label class="check"><input type="radio" name="storage-mode" value="cloud"> 雲端同步（端對端加密，可在多台裝置使用）</label>
+
+        <form id="sync-form" class="form hidden">
+          <p class="muted small">資料在裝置上加密後才上傳，伺服器看不到內容。需要先架設同步伺服器（見 README）。
+            在每台裝置輸入<strong>相同的帳號與密碼</strong>即可共用資料。忘記密碼將無法取回雲端資料。</p>
+          <label>同步伺服器網址
+            <input type="url" id="s-server" required placeholder="https://example.com">
+          </label>
+          <label>同步帳號
+            <input type="text" id="s-account" required maxlength="100" autocomplete="username" placeholder="自訂，例如家庭名稱">
+          </label>
+          <label>同步密碼（至少 8 個字元）
+            <input type="password" id="s-password" required minlength="8" autocomplete="current-password">
+          </label>
+          <div class="form-actions">
+            <button type="submit" class="btn primary" id="btn-connect">連線並同步</button>
+          </div>
+        </form>
+
+        <div id="sync-connected" class="hidden">
+          <p class="small">帳號：<strong id="s-account-label"></strong><br>
+            伺服器：<span id="s-server-label" class="muted"></span><br>
+            狀態：<span id="s-status"></span></p>
+          <div class="form-actions wrap">
+            <button id="btn-sync-now" class="btn primary">立即同步</button>
+            <button id="btn-sync-off" class="btn">停止同步</button>
+          </div>
+          <p class="muted small">停止同步後，資料仍會保留在這台裝置上。</p>
+        </div>
+        <p id="sync-error" class="hint warn"></p>
+      </div>
+
+      <h2 class="section-title">匯入 Apple 與 Google 健康資料</h2>
+      <div class="card form">
+        <p class="muted small">把手機的步數、睡眠、運動時間、靜止心率、體重、血壓、血糖、體溫、飲水匯入目前的成員「<span id="hi-profile"></span>」。檔案只在這台裝置上解析，不會上傳；重複匯入同一段期間只會更新，不會重複。</p>
+        <label>匯入期間
+          <select id="hi-range">
+            <option value="90">最近 3 個月</option>
+            <option value="365" selected>最近 1 年</option>
+            <option value="1095">最近 3 年</option>
+            <option value="0">全部（資料量大時可能較慢）</option>
+          </select>
+        </label>
+        <div class="form-actions wrap">
+          <button type="button" id="btn-hk" class="btn primary" hidden>從 Apple 健康讀取</button>
+          <label class="btn primary file-btn" for="hi-file">選擇檔案</label>
+          <input type="file" id="hi-file" accept=".zip,.xml,.json,.csv,application/zip,application/xml,text/xml,application/json,text/csv" multiple hidden>
+        </div>
+        <p id="hk-note" class="muted small" hidden>iPhone App 可以直接讀取「健康」：第一次會跳出授權畫面，請選擇要分享的項目（App 只讀取、不會寫入）。之後可隨時再按一次更新。若讀不到資料，到「設定 → 健康 → 資料取用權限與裝置 → 健康紀錄」開啟權限。</p>
+        <details class="howto">
+          <summary> Apple「健康」怎麼匯出？</summary>
+          <ol>
+            <li>打開 iPhone 的「健康」App，點右上角的頭像。</li>
+            <li>拉到最下方，點「匯出所有健康資料」→「匯出」。</li>
+            <li>完成後選「儲存到檔案」，存成 <code>export.zip</code>。</li>
+            <li>回到這裡點「選擇檔案」，選擇剛剛的 <code>export.zip</code>。</li>
+          </ol>
+          <p class="muted small">Apple Watch 與 iPhone 同時計步時，每天會取較大的一方，避免重複計算。</p>
+        </details>
+        <details class="howto">
+          <summary>Google（Fitbit／Google Fit）怎麼匯出？</summary>
+          <ol>
+            <li>到 <a href="https://takeout.google.com/" target="_blank" rel="noopener">Google Takeout</a>，先「取消全選」，再勾選「Fitbit」（或「Fit」）。</li>
+            <li>建立匯出，檔案類型選 .zip，等 Google 寄信通知後下載。</li>
+            <li>回到這裡點「選擇檔案」，選擇下載的 <code>takeout-….zip</code>。</li>
+          </ol>
+          <p class="muted small">Android 的 Health Connect 目前沒有網頁可以讀取的匯出格式；如果你的手錶或 App 會同步到 Fitbit，可以從 Fitbit 匯出。</p>
+        </details>
+        <div id="hi-progress" class="ocr-progress" hidden>
+          <div class="ocr-bar"><span id="hi-bar-fill"></span></div>
+          <p id="hi-text" class="muted small"></p>
+        </div>
+        <div id="hi-preview" class="hi-preview" hidden></div>
+      </div>
+
+      <div id="line-note" class="card form" hidden>
+        <p class="small"><strong>你正在 LINE 裡使用健康紀錄</strong></p>
+        <p class="muted small">資料存在這支手機的 LINE 裡。清除 LINE 的快取或重新安裝 LINE 可能會清掉紀錄，請常用下方的備份功能。LINE 裡無法跳出服藥通知，請在「服藥」頁用「匯出到行事曆」讓手機提醒。</p>
+      </div>
+
+      <h2 class="section-title" id="backup-section" data-ios="備份與還原">雲端備份（iCloud／Google 雲端硬碟）</h2>
+      <div class="card form">
+        <p class="muted small">把所有成員、紀錄、藥物、檢驗報告存成一個備份檔，換手機或清除瀏覽器資料後可以還原。</p>
+        <div class="form-actions wrap">
+          <button id="btn-share-backup" class="btn primary" data-ios="匯出備份檔">備份到 iCloud／雲端硬碟</button>
+          <label class="btn file-btn" for="import-file">從備份檔還原</label>
+        </div>
+        <p class="muted small" data-ios="備份檔會透過系統的分享選單交給你，由你決定要存放的位置（例如「儲存到檔案」）。App 不會自動把健康資料上傳到任何雲端服務。還原時按「從備份檔還原」選擇該檔案即可。">iPhone：在分享選單選「儲存到檔案 → iCloud 雲端硬碟」。Android：選「雲端硬碟」。還原時從檔案選單打開 iCloud 雲端硬碟或 Google 雲端硬碟中的備份檔即可。</p>
+        <details id="paste-restore" class="howto" hidden>
+          <summary>用備份文字還原</summary>
+          <p class="muted small">備份檔太大時，LINE 裡會改成「複製備份內容」。把當時複製的文字貼在下面即可還原。</p>
+          <textarea id="paste-restore-text" rows="4" placeholder="貼上備份內容" autocomplete="off" spellcheck="false"></textarea>
+          <div class="form-actions"><button type="button" id="btn-paste-restore" class="btn">還原</button></div>
+        </details>
+        <div class="gdrive">
+          <div class="field-label">Google 雲端硬碟一鍵備份</div>
+          <div class="form-actions wrap">
+            <button id="btn-gdrive-backup" class="btn">立即備份到 Google 雲端硬碟</button>
+            <button id="btn-gdrive-restore" class="btn">從 Google 雲端硬碟還原</button>
+          </div>
+          <p id="gdrive-status" class="muted small"></p>
+          <details class="howto">
+            <summary>設定 Google OAuth 用戶端 ID</summary>
+            <p class="muted small">一鍵備份需要一組 Google OAuth 用戶端 ID（設定一次即可，步驟見 README）。網站管理者也可以直接寫在 <code>config.js</code>，全家人就不用各自設定。</p>
+            <label>用戶端 ID
+              <input type="text" id="gdrive-client" placeholder="xxxxxxxx.apps.googleusercontent.com" autocomplete="off" spellcheck="false">
+            </label>
+            <div class="form-actions"><button type="button" id="btn-gdrive-save" class="btn">儲存</button></div>
+          </details>
+        </div>
+      </div>
+
+      <h2 class="section-title">資料備份</h2>
+      <div class="card form">
+        <p class="muted small">建議定期匯出備份。JSON 包含所有成員與服藥資料，可再匯入。</p>
+        <div class="form-actions wrap">
+          <button id="btn-export-json" class="btn">匯出 JSON</button>
+          <button id="btn-export-csv" class="btn">匯出 CSV</button>
+          <label class="btn file-btn">匯入 JSON
+            <input type="file" id="import-file" accept="application/json,.json" hidden>
+          </label>
+          <button id="btn-clear" class="btn danger">清除全部資料</button>
+        </div>
+      </div>
+      <h2 class="section-title">顯示與功能</h2>
+      <div class="card form">
+        <label class="check"><input type="checkbox" id="st-large"> 🔠 大字模式（放大文字與按鈕）</label>
+        <div class="field-label">要顯示的功能</div>
+        <div id="st-modules"></div>
+        <p class="muted small">隱藏只會收起分頁與總覽卡片，已記錄的資料與提醒都不受影響。</p>
+      </div>
+
+      <h2 class="section-title" id="ai-section">AI 摘要（選用）</h2>
+      <div class="card form">
+        <label class="check"><input type="checkbox" id="st-ai-on"> ✨ 使用 AI 摘要整理門診報告</label>
+        <div id="ai-key-wrap" class="hidden">
+          <label>Claude API 金鑰
+            <input type="password" id="st-ai-key" autocomplete="off" spellcheck="false" placeholder="sk-ant-…">
+          </label>
+          <div class="form-actions wrap">
+            <button type="button" id="btn-ai-key-save" class="btn primary">儲存金鑰</button>
+            <button type="button" id="btn-ai-key-clear" class="btn ghost">刪除金鑰</button>
+          </div>
+          <p id="st-ai-status" class="small"></p>
+        </div>
+        <p class="muted small">金鑰在 <a href="https://console.anthropic.com/" target="_blank" rel="noopener">Claude Console</a> 建立，費用依 Anthropic 的計價記在你的帳戶。金鑰只存在這台裝置，不會同步，也不會放進備份檔。只有在你按下「產生摘要」並確認內容後，才會把整理後的數值（不含姓名）傳給 Anthropic。</p>
+      </div>
+
+      <h2 class="section-title">物理治療</h2>
+      <div class="card form">
+        <label class="check"><input type="checkbox" id="st-therapist"> 我是物理治療師（用「成員」管理個案）</label>
+        <label id="st-therapist-name-wrap" class="hidden">治療師或院所名稱（會顯示在傳給個案的計畫上）
+          <input type="text" id="st-therapist-name" maxlength="40" placeholder="例如：王治療師、○○物理治療所">
+        </label>
+        <p class="muted small">開啟後，「復健」頁會出現「傳計畫給個案」，個案用 LINE 回報的連結也能直接加入你的個案紀錄。個案資料只存在你的裝置上；建議用代號或姓氏稱呼個案，並先取得個案同意。本 App 不是病歷系統，正式的治療紀錄仍請記在院所的病歷中。</p>
+      </div>
+
+      <h2 class="section-title">關於</h2>
+      <div class="card form">
+        <p class="small"><strong>醫療免責聲明</strong>：本 App 是個人健康紀錄工具，不是醫療器材。數值判讀、檢驗項目說明與健康建議皆為一般性衛教資訊，僅供參考，不能用來診斷或治療疾病，也不能取代醫師、藥師或營養師的專業意見。身體不適或數值異常時，請就醫；緊急狀況請撥打 119。</p>
+        <p class="muted small">你的資料只保存在這台裝置上，除非你自己開啟雲端同步或匯出備份。</p>
+        <div class="form-actions wrap">
+          <a class="btn" href="privacy.html" target="_blank" rel="noopener">隱私權政策</a>
+          <a class="btn" href="support.html" target="_blank" rel="noopener">使用說明與支援</a>
+        </div>
+        <div class="form-actions wrap">
+          <button type="button" id="btn-share-app" class="btn">分享給朋友</button>
+          <a class="btn primary" id="btn-feedback" target="_blank" rel="noopener">意見回饋</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <nav class="tabbar">
+    <button data-view="home" class="active"><span>📊</span>總覽</button>
+    <button data-view="add"><span>＋</span>新增</button>
+    <button data-view="meds"><span>💊</span>服藥</button>
+    <button data-view="rehab"><span>🧘</span>復健</button>
+    <button data-view="labs"><span>🧪</span>檢驗</button>
+    <button data-view="advice"><span>💡</span>建議</button>
+    <button data-view="history"><span>📋</span>歷史</button>
+  </nav>
+
+  <dialog id="info-sheet" class="sheet" aria-labelledby="sheet-title">
+    <div class="sheet-head">
+      <div>
+        <p id="sheet-eyebrow" class="sheet-eyebrow"></p>
+        <h3 id="sheet-title"></h3>
+      </div>
+      <button type="button" class="icon-btn sheet-close" id="sheet-close" aria-label="關閉">✕</button>
+    </div>
+    <div id="sheet-body" class="sheet-body"></div>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="native.js"></script>
+  <script src="store.js"></script>
+  <script src="sync.js"></script>
+  <script src="meds.js"></script>
+  <script src="lab-catalog.js"></script>
+  <script src="labs.js"></script>
+  <script src="ocr.js"></script>
+  <script src="advice.js"></script>
+  <script src="config.js"></script>
+  <script src="line.js"></script>
+  <script src="integrations.js"></script>
+  <script src="prefs.js"></script>
+  <script src="rehab-catalog.js"></script>
+  <script src="rehab.js"></script>
+  <script src="rehab-ui.js"></script>
+  <script src="bp722.js"></script>
+  <script src="visit.js"></script>
+  <script src="ai.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

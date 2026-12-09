@@ -1,0 +1,42 @@
+name: Tests
+
+# 健康紀錄網頁 App 的瀏覽器自動測試：每次更新都會執行，失敗時請先修正再合併
+on:
+  push:
+    branches: [main, claude/health-info-tracking-app-w5cf5u]
+    paths:
+      - 'health-tracker/**'
+      - 'tests/**'
+      - '.github/workflows/test.yml'
+  pull_request:
+    paths:
+      - 'health-tracker/**'
+      - 'tests/**'
+  workflow_dispatch:
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: tests
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: tests/package-lock.json
+
+      - name: 安裝 Playwright 與 Chromium
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: 執行測試
+        run: npm test

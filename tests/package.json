@@ -1,0 +1,12 @@
+{
+  "name": "health-tracker-tests",
+  "private": true,
+  "description": "健康紀錄網頁 App 的瀏覽器自動測試（Playwright）",
+  "scripts": {
+    "test": "node run.cjs"
+  },
+  "devDependencies": {
+    "playwright": "1.63.0",
+    "axe-core": "4.10.3"
+  }
+}
