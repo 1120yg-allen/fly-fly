@@ -83,6 +83,7 @@
         <button type="button" id="btn-v-print" class="btn">列印／存成 PDF</button>
       </div>
       <div id="v-body" class="report"></div>
+      <div id="v-ai" class="card ai-card"></div>
       <h3 class="section-title">想問醫師的問題</h3>
       <div class="card form">
         <textarea id="v-notes" rows="3" maxlength="500" placeholder="例如：最近早上頭暈、藥可以飯後吃嗎？"></textarea>
@@ -719,6 +720,22 @@
         <p class="muted small">隱藏只會收起分頁與總覽卡片，已記錄的資料與提醒都不受影響。</p>
       </div>
 
+      <h2 class="section-title" id="ai-section">AI 摘要（選用）</h2>
+      <div class="card form">
+        <label class="check"><input type="checkbox" id="st-ai-on"> ✨ 使用 AI 摘要整理門診報告</label>
+        <div id="ai-key-wrap" class="hidden">
+          <label>Claude API 金鑰
+            <input type="password" id="st-ai-key" autocomplete="off" spellcheck="false" placeholder="sk-ant-…">
+          </label>
+          <div class="form-actions wrap">
+            <button type="button" id="btn-ai-key-save" class="btn primary">儲存金鑰</button>
+            <button type="button" id="btn-ai-key-clear" class="btn ghost">刪除金鑰</button>
+          </div>
+          <p id="st-ai-status" class="small"></p>
+        </div>
+        <p class="muted small">金鑰在 <a href="https://console.anthropic.com/" target="_blank" rel="noopener">Claude Console</a> 建立，費用依 Anthropic 的計價記在你的帳戶。金鑰只存在這台裝置，不會同步，也不會放進備份檔。只有在你按下「產生摘要」並確認內容後，才會把整理後的數值（不含姓名）傳給 Anthropic。</p>
+      </div>
+
       <h2 class="section-title">物理治療</h2>
       <div class="card form">
         <label class="check"><input type="checkbox" id="st-therapist"> 我是物理治療師（用「成員」管理個案）</label>
@@ -784,6 +801,7 @@
   <script src="rehab-ui.js"></script>
   <script src="bp722.js"></script>
   <script src="visit.js"></script>
+  <script src="ai.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

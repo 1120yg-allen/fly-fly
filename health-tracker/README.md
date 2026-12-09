@@ -234,3 +234,15 @@ npx playwright install chromium
 npm test            # 全部
 npm test bp722      # 只跑檔名含 bp722 的測試
 ```
+
+## AI 摘要（選用）
+
+「門診報告」可以用 Claude 整理成回診重點與可以問醫師的問題（[`ai.js`](ai.js)）：
+
+- 使用者在「設定 → AI 摘要」填入**自己的** Claude API 金鑰（[Claude Console](https://console.anthropic.com/) 建立），只存在這台裝置的 `local`，不會同步、不會放進備份
+- 按下「產生摘要」會先顯示要傳送的內容（整理後的數值，不含姓名），確認後才送出；回覆以串流顯示，HTML 一律跳脫
+- 使用官方 `@anthropic-ai/sdk` 1.18.0，以 esbuild 打包成 [`vendor/anthropic-sdk-1.18.0.min.js`](vendor/)（Apache-2.0，授權見 `vendor/LICENSE-anthropic-sdk`），按下按鈕時才載入；瀏覽器直接呼叫需要 `dangerouslyAllowBrowser: true`
+- 模型 `claude-opus-5-5`（effort `medium`），開啟伺服器端 `fallbacks: "default"`：安全分類器拒絕時由 API 改用其他模型完成
+- 錯誤依 SDK 錯誤類別顯示（金鑰無效、額度不足、使用量上限、網路），測試以模擬的 API 回應驗證（`tests/specs/ai.cjs`），不會實際計費
+
+更新 SDK：在暫存資料夾 `npm install @anthropic-ai/sdk@<版本> esbuild`，以 `export { default } from '@anthropic-ai/sdk'` 為進入點執行 `esbuild --bundle --format=esm --platform=browser --minify`，換掉 `vendor/` 的檔案並更新 `ai.js` 的 `AI_SDK_URL`。

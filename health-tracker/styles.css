@@ -29,6 +29,7 @@
 }
 
 * { box-sizing: border-box; }
+a { color: var(--primary); }
 html, body { margin: 0; }
 body {
   background: var(--bg);
@@ -475,3 +476,11 @@ html.hide-meds #home-supply { display: none !important; }
 details > summary { min-height: 32px; padding-top: 6px; padding-bottom: 6px; }
 .rh-ex a.meta { padding: 4px 0; min-height: 28px; }
 .howto li > a, .small li > a { display: inline-block; padding: 4px 0; }
+
+/* ---------- AI 摘要 ---------- */
+.ai-card { margin-top: 12px; }
+.ai-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ai-out h4 { margin: 10px 0 4px; font-size: 1rem; }
+.ai-out p { margin: 4px 0; }
+.ai-out ul { margin: 4px 0; padding-left: 1.3em; }
+.ai-preview { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; font-size: .85rem; background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 10px; max-height: 45vh; overflow: auto; }

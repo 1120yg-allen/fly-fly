@@ -1818,6 +1818,7 @@ function renderSettings() {
   renderStorageStatus();
   renderTherapistSettings();
   renderPrefsSettings();
+  renderAiSettings();
 }
 
 function download(filename, content, mime) {
@@ -2182,6 +2183,7 @@ async function init() {
   bindRehab();
   bindBp722();
   bindVisit();
+  bindAi();
   $('#home-supply').addEventListener('click', () => showView('meds'));
   bindPrefs();
 

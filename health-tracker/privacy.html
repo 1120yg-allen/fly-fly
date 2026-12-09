@@ -50,7 +50,16 @@
   <h2>4. 網路連線</h2>
   <ul>
     <li>第一次使用「拍照辨識檢驗報告」時，App 會從公開的程式庫網站（cdn.jsdelivr.net）下載文字辨識引擎與語言檔。辨識在你的裝置上進行，<strong>照片不會上傳</strong>。和瀏覽任何網站一樣，該網站會看到你的 IP 位址。</li>
+    <li>開啟 AI 摘要並按下傳送時，App 會連線到 Anthropic 的 API（api.anthropic.com）。</li>
     <li>除此之外，App 不會主動連線到任何伺服器。</li>
+  </ul>
+
+  <h2>AI 摘要（選用，預設關閉）</h2>
+  <ul>
+    <li>你可以在「設定 → AI 摘要」填入<strong>你自己的</strong> Claude API 金鑰，用 Anthropic 的 Claude 把門診報告整理成回診重點。金鑰只存在你的裝置，不會同步，也不會放進備份檔；開發者看不到你的金鑰。</li>
+    <li>只有在你按下「產生摘要」、看過畫面上列出的內容並按「傳送」後，App 才會把這些內容傳給 Anthropic。傳送的是整理後的數值（年齡、性別、身高、血壓血糖等平均值、目前用藥與服藥率、超出參考範圍的檢驗項目、你寫的「想問醫師的問題」），<strong>不包含姓名</strong>。</li>
+    <li>這些資料由 Anthropic 依其<a href="https://www.anthropic.com/legal/privacy" rel="noopener">隱私權政策</a>與 API 使用條款處理，費用記在你的 Claude 帳戶。產生的摘要只存在你的裝置。</li>
+    <li>AI 產生的內容可能有誤，不能取代醫師的判斷。</li>
   </ul>
 
   <h2>與物理治療師分享</h2>
@@ -96,7 +105,7 @@
   <p>政策若有變更，會更新本頁面與上方日期。有任何問題，請到 <a href="https://github.com/1120yg-allen/fly-fly/issues" rel="noopener">GitHub 問題回報</a> 與我們聯絡。</p>
 
   <h2>English summary</h2>
-  <p>Health Tracker (健康紀錄) requires no account and contains no ads, analytics or trackers. All records you enter, and any Apple Health data you choose to import, are stored only on your device. Apple Health data is read-only, is used solely to display your own records and guidance inside the app, is never used for advertising or marketing, is never sold or shared with third parties, and is not stored in iCloud. Data leaves your device only when you explicitly export a backup file or enable the optional end-to-end encrypted sync with a server you provide. You can delete all data at any time in Settings or by uninstalling the app. The app is not a medical device and does not provide medical advice. Contact: <a href="https://github.com/1120yg-allen/fly-fly/issues" rel="noopener">GitHub issues</a>.</p>
+  <p>Health Tracker (健康紀錄) requires no account and contains no ads, analytics or trackers. All records you enter, and any Apple Health data you choose to import, are stored only on your device. Apple Health data is read-only, is used solely to display your own records and guidance inside the app, is never used for advertising or marketing, is never sold or shared with third parties, and is not stored in iCloud. Data leaves your device only when you explicitly export a backup file, enable the optional end-to-end encrypted sync with a server you provide, or use the optional AI summary with your own Claude API key — in that case only the summary statistics shown to you before sending (no name) are sent to Anthropic, and the key stays on your device. You can delete all data at any time in Settings or by uninstalling the app. The app is not a medical device and does not provide medical advice. Contact: <a href="https://github.com/1120yg-allen/fly-fly/issues" rel="noopener">GitHub issues</a>.</p>
 </main>
 </body>
 </html>

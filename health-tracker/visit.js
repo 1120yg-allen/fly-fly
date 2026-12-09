@@ -110,6 +110,7 @@ function renderVisit() {
 
   $('#v-body').innerHTML = parts.join('');
   if (document.activeElement !== $('#v-notes')) $('#v-notes').value = p.visitNotes || '';
+  renderVisitAi();
 }
 
 function bindVisit() {

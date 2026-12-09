@@ -76,6 +76,8 @@
 - 「你或第三方合作夥伴是否從這個 App 收集資料？」→ **否，我們不會從這個 App 收集資料**
   （資料只存在使用者的裝置；App 沒有開發者的伺服器、分析或廣告工具。）
 
+> **AI 摘要**：使用者自行填入 Claude API 金鑰並按下傳送時，整理後的健康數值會傳給 Anthropic。開發者收不到這些資料，但送審前請再確認 App 隱私問卷的填法；若不確定，可在 App Store 版本先隱藏 AI 摘要（`ai.js`）。
+
 ## 出口合規
 
 - 「App 是否使用加密？」→ App 只使用 Apple 系統內建的標準加密，屬於豁免範圍。`Info.plist` 已設定 `ITSAppUsesNonExemptEncryption = false`，上傳後不會再詢問。
