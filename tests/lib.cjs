@@ -19,6 +19,8 @@ async function newPage(browser, base, options = {}) {
     viewport: { width: 390, height: 844 }, timezoneId: 'Asia/Taipei', locale: 'zh-TW', acceptDownloads: true,
     // 只有 Chromium 能直接授權剪貼簿；其他瀏覽器改用下面的模擬剪貼簿
     ...(chromium ? { permissions: ['clipboard-read', 'clipboard-write'] } : {}), ...(options.ua ? { userAgent: options.ua } : {}),
+    // WebKit：頁面被 Service Worker 接管後 page.route 攔不到請求，要模擬網路的測試要關掉 SW
+    ...(options.blockSW ? { serviceWorkers: 'block' } : {}),
   });
   if (!chromium) {
     await ctx.addInitScript(() => {

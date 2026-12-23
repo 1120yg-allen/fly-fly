@@ -14,7 +14,7 @@ function sse(chunks, stopReason = 'end_turn') {
 }
 
 async function setup(browser, base, respond) {
-  const p = await newPage(browser, base);
+  const p = await newPage(browser, base, { blockSW: true });
   p.requests = [];
   p.logs = [];
   p.on('console', (m) => p.logs.push(`${m.type()}: ${m.text()}`));
