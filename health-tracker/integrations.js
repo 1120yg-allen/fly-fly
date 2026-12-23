@@ -336,11 +336,11 @@ function addGoogleFile(out, name, content, since) {
 
 /* ---------- 讀取使用者選的檔案 ---------- */
 /**
- * iOS App 直接從 HealthKit 讀到的資料（native HealthKitPlugin.readData 的回傳值）→ 與 export.zip 相同的匯入格式。
- * 來源一樣標記為 apple，所以和匯入 export.zip 的紀錄 id 相同，重複讀取只會更新。
+ * 手機 App 從 Apple 健康（HealthKitPlugin）或 Health Connect（HealthConnectPlugin）讀到的資料 → 與匯入檔案相同的格式。
+ * Apple 健康的來源標記為 apple，和匯入 export.zip 的紀錄 id 相同，重複讀取只會更新。
  */
-function healthKitToImport(data) {
-  const out = emptyImport('apple');
+function nativeHealthToImport(data, source = 'apple') {
+  const out = emptyImport(source);
   const daily = (rows) => new Map((rows || []).map(([t, v]) => [localDay(new Date(t)), v]));
   out.steps = daily(data.steps);
   out.exercise = daily(data.exercise);
@@ -357,7 +357,7 @@ function healthKitToImport(data) {
   return out;
 }
 
-const IMPORT_TYPES_TEXT = { apple: 'Apple 健康', google: 'Google（Fitbit／Google Fit）' };
+const IMPORT_TYPES_TEXT = { apple: 'Apple 健康', google: 'Google（Fitbit／Google Fit）', hc: 'Health Connect' };
 
 async function readHealthFiles(fileList, since, onProgress) {
   const files = [...fileList];
@@ -405,7 +405,7 @@ function importToEntries(imp, profileId, { fitbitLb = false } = {}) {
   const r1 = (n) => Math.round(n * 10) / 10;
   for (const [day, v] of imp.steps) if (v > 0) push('steps', day, `${day}T21:00`, { steps: Math.round(v) });
   for (const [day, v] of imp.water) if (v > 0) push('water', day, `${day}T21:00`, { ml: Math.round(v) });
-  for (const [day, v] of imp.exercise) if (v >= 1) push('exercise', day, `${day}T20:00`, { minutes: Math.round(v), kind: src === 'apple' ? '運動時間（Apple）' : '活動時間（Google）' });
+  for (const [day, v] of imp.exercise) if (v >= 1) push('exercise', day, `${day}T20:00`, { minutes: Math.round(v), kind: { apple: '運動時間（Apple）', hc: '運動（Health Connect）' }[src] || '活動時間（Google）' });
   for (const [day, v] of imp.sleep) if (v > 0.5) push('sleep', day, `${day}T07:00`, { hours: Math.round(v * 4) / 4 });
   for (const [day, v] of imp.heart) push('heart', day, `${day}T07:30`, { bpm: Math.round(v) });
   for (const [day, w] of imp.weight) push('weight', day, w.time, { weight: r1(w.fitbit && fitbitLb ? w.weight * 0.45359237 : w.weight) });

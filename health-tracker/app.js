@@ -2022,33 +2022,41 @@ async function onHealthFiles(fileList) {
 }
 
 /** iOS App：直接讀取 Apple 健康，結果同樣顯示在預覽中，確認後才寫入 */
-async function onHealthKitRead() {
+/** 手機 App：讀取 Apple 健康或 Health Connect，結果顯示在預覽中，確認後才寫入 */
+async function onNativeHealthRead() {
+  const h = Native.health;
+  if (h.openStore && await h.status() === 'update') {
+    if (confirm('需要先安裝或更新 Google 的「Health Connect」，要前往 Play 商店嗎？')) h.openStore();
+    return;
+  }
   const days = Number($('#hi-range').value) || 3650;
   const btn = $('#btn-hk');
   btn.disabled = true;
   $('#hi-preview').hidden = true;
   $('#hi-progress').hidden = false;
-  $('#hi-text').textContent = '讀取 Apple 健康資料…';
+  $('#hi-text').textContent = `讀取${h.name}資料…`;
   try {
-    const data = await Native.healthKit.read(days);
-    if (data.errors?.length) console.warn('HealthKit', data.errors);
-    const imp = healthKitToImport(data);
+    const data = await h.read(days);
+    if (data.errors?.length) console.warn(h.name, data.errors);
+    const imp = nativeHealthToImport(data, h.source);
     pendingImports = importSummary(imp).total > 0 ? [imp] : [];
     renderImportPreview(true);
   } catch (e) {
     console.error(e);
-    toast(e.message || '無法讀取 Apple 健康');
+    toast(e.message || `無法讀取${h.name}`);
   } finally {
     btn.disabled = false;
     $('#hi-progress').hidden = true;
   }
 }
 
-function renderImportPreview(fromHealthKit = false) {
+function renderImportPreview(fromNative = false) {
   const box = $('#hi-preview');
   box.hidden = false;
-  if (!pendingImports?.length && fromHealthKit) {
-    box.innerHTML = '<p class="small">沒有讀到這段期間的健康資料。若剛才在授權畫面沒有開啟項目，請到 iPhone「設定 → 健康 → 資料取用權限與裝置 → 健康紀錄」開啟，再按一次「從 Apple 健康讀取」。</p>';
+  if (!pendingImports?.length && fromNative) {
+    box.innerHTML = Native.health?.source === 'hc'
+      ? '<p class="small">沒有讀到這段期間的健康資料。請確認血壓計、手錶等的 App 有把資料同步到 Health Connect，並在 Health Connect 的「應用程式權限 → 健康紀錄」開啟要分享的項目，再按一次「從 Health Connect 讀取」。</p>'
+      : '<p class="small">沒有讀到這段期間的健康資料。若剛才在授權畫面沒有開啟項目，請到 iPhone「設定 → 健康 → 資料取用權限與裝置 → 健康紀錄」開啟，再按一次「從 Apple 健康讀取」。</p>';
     return;
   }
   if (!pendingImports?.length) {
@@ -2292,7 +2300,7 @@ async function init() {
 
   // Apple／Google
   $('#hi-file').addEventListener('change', (e) => { onHealthFiles(e.target.files); e.target.value = ''; });
-  $('#btn-hk').addEventListener('click', onHealthKitRead);
+  $('#btn-hk').addEventListener('click', onNativeHealthRead);
   $('#btn-feedback').href = window.HEALTH_TRACKER_CONFIG?.feedbackUrl || 'https://github.com/1120yg-allen/fly-fly/issues';
   $('#btn-share-app').addEventListener('click', async () => {
     try {
@@ -2310,8 +2318,17 @@ async function init() {
       } catch { toast('備份內容不完整或格式不對，請重新複製整段文字'); }
     });
   }
-  if (Native.healthKit) {
-    Native.healthKit.available().then((ok) => { $('#btn-hk').hidden = !ok; $('#hk-note').hidden = !ok; });
+  if (Native.health) {
+    Native.health.status().then((st) => {
+      const ok = st !== 'unavailable';
+      $('#btn-hk').hidden = !ok;
+      $('#hk-note').hidden = !ok;
+      if (!ok) return;
+      $('#btn-hk').textContent = st === 'update' ? '安裝 Health Connect' : `從 ${Native.health.name} 讀取`;
+      if (Native.health.source === 'hc') {
+        $('#hk-note').textContent = 'Android App 可以讀取 Health Connect：血壓計、血糖機、手錶等的 App 同步到 Health Connect 後，按一下就能匯入。第一次會跳出授權畫面，請選擇要分享的項目（App 只讀取、不會寫入）。第一次授權時，Health Connect 通常只提供最近 30 天的資料。';
+      }
+    });
   }
   $('#btn-share-backup').addEventListener('click', async () => {
     const r = await shareBackup();

@@ -38,6 +38,40 @@ module.exports = {
     assert.equal(pend.filter((x) => x === 'advice').length, 1);
   },
 
+  async 'Android：從 Health Connect 讀取，需要時引導安裝'({ browser, base }) {
+    const p = await newPage(browser, base, { native: 'android' });
+    await p.evaluate(() => {
+      const D = (s) => new Date(s).getTime();
+      window.__hk = {
+        steps: [[D('2026-10-15T00:00:00+08:00'), 8800]], exercise: [[D('2026-10-15T00:00:00+08:00'), 35]],
+        bp: [[D('2026-10-15T07:30:00+08:00'), 131, 84]], glucose: [[D('2026-10-15T07:00:00+08:00'), 102]],
+        sleep: [{ start: D('2026-10-14T23:00:00+08:00'), end: D('2026-10-15T06:00:00+08:00'), source: 'com.sec.android.app.shealth' }], errors: [],
+      };
+    });
+    await p.click('#btn-settings');
+    assert.equal((await p.textContent('#btn-hk')).trim(), '從 Health Connect 讀取');
+    assert.match(await p.textContent('#hk-note'), /Health Connect/);
+    await p.selectOption('#hi-range', '0');
+    await p.click('#btn-hk');
+    await p.waitForTimeout(300);
+    assert.equal(await p.evaluate(() => window.__hcAuth), 1);
+    assert.match(await text(p, '#hi-preview'), /Health Connect/);
+    await p.click('#btn-hi-apply');
+    await p.waitForTimeout(300);
+    const recs = await p.evaluate(() => live('entries').map((e) => `${e.type}:${e.source}:${e.id.split('-')[2]}`).sort());
+    assert.deepEqual(recs, ['bp:hc:hc', 'exercise:hc:hc', 'glucose:hc:hc', 'sleep:hc:hc', 'steps:hc:hc']);
+    assert.match(await p.evaluate(() => live('entries').find((e) => e.type === 'exercise').values.kind), /Health Connect/);
+    // 沒有安裝 Health Connect：按鈕改為引導安裝
+    await p.addInitScript(() => { window.__hcStatus = 'update'; });
+    await p.reload();
+    await p.waitForTimeout(500);
+    await p.click('#btn-settings');
+    assert.equal((await p.textContent('#btn-hk')).trim(), '安裝 Health Connect');
+    await p.click('#btn-hk');
+    assert.equal(await p.evaluate(() => window.__hcStore), true);
+    assert.deepEqual(p.errors, []);
+  },
+
   async 'iOS：從 Apple 健康讀取'({ browser, base }) {
     const p = await newPage(browser, base, { native: 'ios' });
     await p.evaluate(() => {

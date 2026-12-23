@@ -14,10 +14,18 @@ function loadPlaywright() {
  * options.onboarding：保留第一次使用的歡迎畫面（預設直接略過）
  */
 async function newPage(browser, base, options = {}) {
+  const chromium = browser.browserType().name() === 'chromium';
   const ctx = await browser.newContext({
     viewport: { width: 390, height: 844 }, timezoneId: 'Asia/Taipei', locale: 'zh-TW', acceptDownloads: true,
-    permissions: ['clipboard-read', 'clipboard-write'], ...(options.ua ? { userAgent: options.ua } : {}),
+    // 只有 Chromium 能直接授權剪貼簿；其他瀏覽器改用下面的模擬剪貼簿
+    ...(chromium ? { permissions: ['clipboard-read', 'clipboard-write'] } : {}), ...(options.ua ? { userAgent: options.ua } : {}),
   });
+  if (!chromium) {
+    await ctx.addInitScript(() => {
+      let clip = '';
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (t) => { clip = String(t); }, readText: async () => clip } });
+    });
+  }
   if (!options.onboarding) {
     await ctx.addInitScript(() => {
       const k = 'health-tracker:local';
@@ -55,6 +63,12 @@ function mockCapacitor(platform) {
       HealthKit: {
         isAvailable: () => Promise.resolve({ value: true }), requestAuthorization: ok,
         readData: () => Promise.resolve(window.__hk || { errors: [] }),
+      },
+      HealthConnect: {
+        getStatus: () => Promise.resolve({ value: window.__hcStatus || 'available' }),
+        requestAuthorization: () => { window.__hcAuth = (window.__hcAuth || 0) + 1; return ok(); },
+        readData: () => Promise.resolve(window.__hk || { errors: [] }),
+        openStore: () => { window.__hcStore = true; return ok(); },
       },
     },
   };

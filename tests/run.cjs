@@ -19,8 +19,10 @@ const server = http.createServer((req, res) => {
 (async () => {
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${server.address().port}/`;
-  const { chromium } = loadPlaywright();
-  const browser = await chromium.launch();
+  // BROWSER=webkit 時用 Safari 的引擎（iPhone、iPad 與 iOS 版 LINE 用的就是它）
+  const browserName = process.env.BROWSER || 'chromium';
+  const browser = await loadPlaywright()[browserName].launch();
+  console.log(`瀏覽器：${browserName} ${browser.version()}`);
   const only = process.argv[2];
   const files = fs.readdirSync(path.join(__dirname, 'specs')).filter((f) => f.endsWith('.cjs') && (!only || f.includes(only))).sort();
   let failed = 0;

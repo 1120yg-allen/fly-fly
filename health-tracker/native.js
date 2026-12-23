@@ -4,7 +4,7 @@
  * 在 Android／iOS App 裡執行時：
  *   - 服藥與每月回顧提醒改用系統通知預先排程，App 完全關閉、手機重新開機後也會提醒
  *   - 匯出與備份檔案改用系統分享選單（WebView 不支援網頁下載）
- *   - iOS 可以直接讀取 Apple「健康」的資料（health-mobile/plugins/healthkit）
+ *   - iOS 可以直接讀取 Apple「健康」，Android 可以讀取 Health Connect（只讀不寫）
  * 在一般瀏覽器中，這裡的功能都不會啟用。
  */
 const Native = (() => {
@@ -16,6 +16,7 @@ const Native = (() => {
   const FS = plugin('Filesystem');
   const SH = plugin('Share');
   const HK = platform === 'ios' ? plugin('HealthKit') : null;
+  const HC = platform === 'android' ? plugin('HealthConnect') : null;
   const DOSE_ACTION = 'DOSE';
 
   // 通知 id 必須是正的 32 位元整數：用字串雜湊產生，同一個提醒每次都得到同一個 id
@@ -105,16 +106,31 @@ const Native = (() => {
     }
   }
 
-  /** Apple 健康：先跳出授權畫面（只有第一次會問），再讀取最近 days 天的資料 */
-  const healthKit = HK && {
-    async available() {
-      try { return (await HK.isAvailable()).value; } catch { return false; }
+  /**
+   * 手機的健康資料：iOS 為 Apple 健康，Android 為 Health Connect。
+   * status()：'available' | 'update'（需要安裝或更新 Health Connect）| 'unavailable'
+   * read(days)：先跳出授權畫面（已授權時不會再問），再讀取最近 days 天的資料；兩邊回傳格式相同
+   */
+  const health = HK ? {
+    name: 'Apple 健康', source: 'apple',
+    async status() {
+      try { return (await HK.isAvailable()).value ? 'available' : 'unavailable'; } catch { return 'unavailable'; }
     },
     async read(days) {
       await HK.requestAuthorization();
       return HK.readData({ days });
     },
-  };
+  } : HC ? {
+    name: 'Health Connect', source: 'hc',
+    async status() {
+      try { return (await HC.getStatus()).value; } catch { return 'unavailable'; }
+    },
+    async read(days) {
+      await HC.requestAuthorization();
+      return HC.readData({ days });
+    },
+    openStore: () => HC.openStore(),
+  } : null;
 
-  return { enabled, platform, init, permission, schedule, shareFile, shareText, healthKit };
+  return { enabled, platform, init, permission, schedule, shareFile, shareText, health };
 })();

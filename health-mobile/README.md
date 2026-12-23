@@ -6,7 +6,7 @@
 | --- | --- | --- | --- |
 | 資料保存 | 瀏覽器（IndexedDB），清除網站資料會刪除 | App 內部資料庫，不會被自動清除；隨 Android 系統備份一起備份 | App 內部資料庫；請定期用「備份到 iCloud」存備份檔 |
 | 服藥／每月回顧提醒 | App 開著或在背景時才會跳通知 | **系統通知預先排程**，App 關閉、手機重開機後也會提醒，可在通知上直接按「已服用」 | 同 Android（iOS 最多預排 64 個通知，App 每次打開時會自動補上） |
-| Apple 健康 | 匯入 `export.zip` | — | **直接讀取**（步數、睡眠、運動、靜止心率、體重、血壓、血糖、體溫、飲水），只讀不寫 |
+| 手機健康資料 | 匯入 `export.zip`、Google Takeout | **讀取 Health Connect**（Android 8.0 以上；13 以下需從 Play 商店安裝 Health Connect） | **直接讀取 Apple 健康**（步數、睡眠、運動、靜止心率、體重、血壓、血糖、體溫、飲水），只讀不寫 |
 | 匯出、備份檔案 | 下載或分享 | 系統分享選單 | 系統分享選單（可存到 iCloud 雲端硬碟） |
 | Google 雲端硬碟一鍵備份 | 可用（需 OAuth 用戶端 ID） | 不支援（Google 不允許在 App 內嵌網頁登入），改用分享選單 | 同左 |
 
@@ -81,6 +81,8 @@ npm run apk             # 或直接編譯 APK：android/app/build/outputs/apk/re
 npm run ios             # 同步到 ios/ 並用 Xcode 開啟
 ```
 
-Apple 健康的讀取在本專案自帶的外掛 `plugins/healthkit/`（Swift，只讀取、不寫入），JS 端在 `health-tracker/native.js` 與 `integrations.js` 的 `healthKitToImport`。
+Apple 健康的讀取在本專案自帶的外掛 `plugins/healthkit/`（Swift），Health Connect 在 `android/app/src/main/java/com/flyfly/healthtracker/HealthConnectPlugin.kt`（Kotlin，於 `MainActivity` 註冊），兩者都只讀取、不寫入，回傳格式相同；JS 端在 `health-tracker/native.js` 的 `Native.health` 與 `integrations.js` 的 `nativeHealthToImport`。
+
+血壓計、血糖機、手錶的原廠 App（例如 OMRON connect、Samsung Health、Fitbit）大多會把資料寫進 Apple 健康或 Health Connect，所以透過這兩個入口，就能間接匯入這些裝置量到的數值。Health Connect 第一次授權時通常只提供最近 30 天的資料。
 
 修改網頁功能時只要改 `health-tracker/`，再執行 `npm run sync` 即可；原生功能的橋接在 `health-tracker/native.js`。

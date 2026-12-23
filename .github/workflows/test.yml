@@ -1,6 +1,7 @@
 name: Tests
 
 # 健康紀錄網頁 App 的瀏覽器自動測試：每次更新都會執行，失敗時請先修正再合併
+# chromium：Android、電腦版 Chrome／Edge；webkit：iPhone、iPad 與 iOS 版 LINE 使用的 Safari 引擎
 on:
   push:
     branches: [main, claude/health-info-tracking-app-w5cf5u]
@@ -20,7 +21,12 @@ concurrency:
 
 jobs:
   test:
+    name: test (${{ matrix.browser }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit]
     defaults:
       run:
         working-directory: tests
@@ -33,10 +39,12 @@ jobs:
           cache: npm
           cache-dependency-path: tests/package-lock.json
 
-      - name: 安裝 Playwright 與 Chromium
+      - name: 安裝 Playwright 與瀏覽器
         run: |
           npm ci
-          npx playwright install --with-deps chromium
+          npx playwright install --with-deps ${{ matrix.browser }}
 
       - name: 執行測試
+        env:
+          BROWSER: ${{ matrix.browser }}
         run: npm test
