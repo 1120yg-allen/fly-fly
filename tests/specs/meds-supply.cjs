@@ -56,6 +56,51 @@ module.exports = {
     assert.ok(await p.isHidden('#home-supply'));
   },
 
+  async '需要時才吃的藥：不排提醒、記錄次數、超過上限或間隔太短時警告'({ browser, base }) {
+    const p = await newPage(browser, base);
+    let dialogs = 0;
+    p.removeAllListeners('dialog');
+    p.on('dialog', (d) => { dialogs++; d.message().includes('仍要記錄') ? d.dismiss() : d.accept(); });
+    await p.click('.tabbar [data-view=meds]');
+    await p.click('#btn-add-med');
+    await p.fill('#m-name', 'Acetaminophen（普拿疼、止痛退燒）');
+    assert.ok(await p.locator('#med-suggest option').count() > 20, '要有藥名建議');
+    await p.check('#m-prn');
+    assert.ok(await p.isHidden('#m-schedule'));
+    await p.fill('#m-prn-max', '2');
+    await p.fill('#m-prn-gap', '4');
+    await p.click('#m-extra summary');
+    await p.fill('#m-stock', '10');
+    await p.click('#med-form button[type=submit]');
+    const med = await p.evaluate(() => live('meds')[0]);
+    assert.equal(med.prn, true);
+    assert.deepEqual(med.times, []);
+    assert.match(await text(p, '#med-list'), /需要時服用 · 一天最多 2 次、間隔 4 小時以上/);
+    assert.equal(await p.evaluate(() => doseSlots(dateKey(new Date()), local.currentProfileId).length), 0, '不會出現在今日服藥');
+    await p.click('#med-list [data-act=prn]');
+    assert.match(await text(p, '#med-list'), /今天 1 次/);
+    assert.match(await text(p, '#med-list'), /剩 9 顆/);
+    // 間隔太短：跳出警告，按取消就不記錄
+    await p.click('#med-list [data-act=prn]');
+    assert.equal(dialogs, 1);
+    assert.match(await text(p, '#med-list'), /今天 1 次 .*距離上次不到 4 小時/);
+    // 模擬 5 小時前吃過兩次 → 已達上限
+    await p.evaluate(() => {
+      const m = live('meds')[0];
+      for (const d of live('doses')) remove('doses', d.id);
+      logPrnDose(m, new Date(Date.now() - 6 * 3600e3));
+      logPrnDose(m, new Date(Date.now() - 5 * 3600e3));
+      renderView();
+    });
+    if (await p.evaluate(() => new Date(Date.now() - 6 * 3600e3).toDateString() === new Date().toDateString())) {
+      assert.match(await text(p, '#med-list'), /今日?天已達上限 2 次|今天已達上限 2 次/);
+    }
+    // 門診報告顯示次數
+    await p.evaluate(() => showView('visit'));
+    assert.match(await text(p, '#v-body'), /需要時服用（一天最多 2 次） ?\d+ 次/);
+    assert.deepEqual(p.errors, []);
+  },
+
   async '慢箋表單少填資料時提示'({ browser, base }) {
     const p = await newPage(browser, base);
     await p.click('.tabbar [data-view=meds]');

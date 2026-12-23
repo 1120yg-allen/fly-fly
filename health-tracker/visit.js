@@ -86,9 +86,11 @@ function renderVisit() {
   if (meds.length) {
     const span = Math.min(days, 30);
     parts.push(`<h3 class="section-title">目前用藥　<span class="muted small">服藥率為近 ${span} 天</span></h3><div class="card table-wrap"><table class="report-table">
-      <thead><tr><th>藥名</th><th>用法</th><th>服藥率</th></tr></thead><tbody>${meds.map((m) => {
+      <thead><tr><th>藥名</th><th>用法</th><th>服藥率／次數</th></tr></thead><tbody>${meds.map((m) => {
+        const name = `<td>${escapeHTML(m.name)}${m.dose ? `<br><span class="muted small">${escapeHTML(m.dose)}</span>` : ''}</td>`;
+        if (m.prn) return `<tr>${name}<td>需要時服用${m.prnMax ? `（一天最多 ${m.prnMax} 次）` : ''}</td><td>${prnCount(m, addDays(dateKey(new Date()), -(span - 1)))} 次</td></tr>`;
         const { due, taken } = adherence(m, span);
-        return `<tr><td>${escapeHTML(m.name)}${m.dose ? `<br><span class="muted small">${escapeHTML(m.dose)}</span>` : ''}</td>
+        return `<tr>${name}
           <td>${m.days.length === 7 ? '每天' : '每週 ' + m.days.length + ' 天'} ${m.times.join('、')}</td>
           <td class="${due && taken / due < 0.8 ? 'worse' : ''}">${due ? `${Math.round((taken / due) * 100)}%` : '—'}</td></tr>`;
       }).join('')}</tbody></table></div>`);

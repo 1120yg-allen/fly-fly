@@ -289,6 +289,27 @@ function switchProfile(id) {
 }
 
 /* ---------- 總覽 ---------- */
+/** 需要時才吃的藥：上限、今天用了幾次與「記錄服用」按鈕 */
+function prnInfoHTML(med) {
+  const st = prnStatus(med);
+  const rule = [med.prnMax && `一天最多 ${med.prnMax} 次`, med.prnGap && `間隔 ${med.prnGap} 小時以上`].filter(Boolean).join('、');
+  const last = st.last ? `上次 ${st.last.date === dayKey(new Date()) ? '' : fmtDay(st.last.date) + ' '}${st.last.time}` : '';
+  const warn = st.overMax ? `今天已達上限 ${med.prnMax} 次` : st.tooSoon ? `距離上次不到 ${med.prnGap} 小時` : '';
+  return `<div class="meta">需要時服用${rule ? ` · ${rule}` : ''}${med.note ? ' · ' + escapeHTML(med.note) : ''}</div>
+    <div class="meta">今天 ${st.todayCount} 次${last ? ` · ${last}` : ''} · 近 7 天 ${st.week} 次${warn ? ` · <span class="worse">${warn}</span>` : ''}</div>
+    ${med.active !== false ? '<div class="supply-actions"><button type="button" class="btn small-btn primary" data-act="prn">＋ 記錄服用</button></div>' : ''}`;
+}
+
+function takePrnDose(med) {
+  const st = prnStatus(med);
+  const warn = st.overMax ? `今天已經吃了 ${st.todayCount} 次（上限 ${med.prnMax} 次）。`
+    : st.tooSoon ? `距離上次服用只有 ${Math.round(st.hoursSince * 10) / 10} 小時（建議間隔 ${med.prnGap} 小時以上）。` : '';
+  if (warn && !confirm(`${warn}\n超過醫囑的用量可能有危險，不確定時請先詢問醫師或藥師。\n\n仍要記錄這次服用嗎？`)) return;
+  logPrnDose(med);
+  toast(`已記錄：${med.name}`);
+  renderMeds();
+}
+
 /** 藥物清單中的剩餘藥量與慢箋狀態 */
 function medSupplyHTML(med) {
   const parts = [];
@@ -805,8 +826,8 @@ function renderMeds() {
       <div class="icon">💊</div>
       <div class="body">
         <div class="main">${escapeHTML(med.name)}${med.dose ? `　${escapeHTML(med.dose)}` : ''}${med.active === false ? '<span class="badge warn">已停用</span>' : ''}</div>
-        <div class="meta">${days} ${med.times.join('、')}${med.note ? ' · ' + escapeHTML(med.note) : ''}</div>
-        <div class="meta">${due ? `近 7 天服藥率 ${Math.round((taken / due) * 100)}%（${taken}/${due}）` : '近 7 天尚無排程'}</div>
+        ${med.prn ? prnInfoHTML(med) : `<div class="meta">${days} ${med.times.join('、')}${med.note ? ' · ' + escapeHTML(med.note) : ''}</div>
+        <div class="meta">${due ? `近 7 天服藥率 ${Math.round((taken / due) * 100)}%（${taken}/${due}）` : '近 7 天尚無排程'}</div>`}
         ${medSupplyHTML(med)}
       </div>
       <div class="actions">
@@ -814,6 +835,7 @@ function renderMeds() {
         <button data-act="del" aria-label="刪除">🗑️</button>
       </div>`;
     li.querySelector('[data-act="edit"]').addEventListener('click', () => openMedForm(med));
+    li.querySelector('[data-act="prn"]')?.addEventListener('click', () => takePrnDose(med));
     li.querySelector('[data-act="picked"]')?.addEventListener('click', (e) => {
       markRefillPicked(med, Number(e.currentTarget.dataset.n));
       toast(`已記錄領藥：${med.name}`);
@@ -854,6 +876,10 @@ function openMedForm(med) {
   $('#m-rx-days').value = med?.rx?.days || '';
   $('#m-rx-times').value = med?.rx?.times ? String(med.rx.times) : '';
   $('#m-extra').open = !!(stock || med?.rx);
+  $('#m-prn').checked = !!med?.prn;
+  $('#m-prn-max').value = med?.prnMax || '';
+  $('#m-prn-gap').value = med?.prnGap || '';
+  togglePrnFields();
   $('#m-times').innerHTML = '';
   (med?.times || ['08:00']).forEach((t) => addTimeInput(t));
   const days = med?.days || [0, 1, 2, 3, 4, 5, 6];
@@ -871,6 +897,14 @@ function openMedForm(med) {
   $('#m-name').focus({ preventScroll: true });
 }
 
+/** 需要時才吃：隱藏固定時間與服用日（時間欄位也不再必填） */
+function togglePrnFields() {
+  const prn = $('#m-prn').checked;
+  $('#m-prn-fields').classList.toggle('hidden', !prn);
+  $('#m-schedule').classList.toggle('hidden', prn);
+  $('#m-times').querySelectorAll('input').forEach((i) => { i.required = !prn; });
+}
+
 function closeMedForm() {
   editingMedId = null;
   $('#med-form').classList.add('hidden');
@@ -880,10 +914,11 @@ function closeMedForm() {
 function onSubmitMed(ev) {
   ev.preventDefault();
   if (!ev.target.reportValidity()) return;
-  const times = [...new Set([...$('#m-times').querySelectorAll('input')].map((i) => i.value).filter(Boolean))].sort();
-  const days = [...$('#m-days').querySelectorAll('.chip')].filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => Number(b.dataset.day));
-  if (!times.length) return toast('請至少設定一個服用時間');
-  if (!days.length) return toast('請至少選擇一天');
+  const prn = $('#m-prn').checked;
+  const times = prn ? [] : [...new Set([...$('#m-times').querySelectorAll('input')].map((i) => i.value).filter(Boolean))].sort();
+  const days = prn ? [] : [...$('#m-days').querySelectorAll('.chip')].filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => Number(b.dataset.day));
+  if (!prn && !times.length) return toast('請至少設定一個服用時間');
+  if (!prn && !days.length) return toast('請至少選擇一天');
   const existing = editingMedId && getById('meds', editingMedId);
   // 剩餘藥量：數字有改才重新起算
   const stockVal = $('#m-stock').value;
@@ -902,7 +937,9 @@ function onSubmitMed(ev) {
     note: $('#m-note').value.trim(),
     startDate: $('#m-start').value || null,
     active: $('#m-active').checked,
-    times, days,
+    times, days, prn,
+    prnMax: prn ? Number($('#m-prn-max').value) || null : null,
+    prnGap: prn ? Number($('#m-prn-gap').value) || null : null,
     perDose: Number($('#m-per').value) || null,
     ...stockFields, rx,
   });
@@ -1499,6 +1536,7 @@ function renderAdvice() {
   $('#advice-day').value = String(st.day);
   $('#advice-enabled').checked = st.enabled;
   markReviewed();
+  renderInsights();
 }
 
 function exportAdviceICS() {
@@ -2253,6 +2291,8 @@ async function init() {
 
   // 服藥
   $('#btn-add-med').addEventListener('click', () => openMedForm(null));
+  $('#m-prn').addEventListener('change', togglePrnFields);
+  for (const name of MED_SUGGESTIONS) $('#med-suggest').appendChild(new Option(name));
   $('#btn-cancel-med').addEventListener('click', closeMedForm);
   $('#btn-add-time').addEventListener('click', () => addTimeInput('20:00'));
   $('#med-form').addEventListener('submit', onSubmitMed);

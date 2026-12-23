@@ -142,19 +142,27 @@
       <form id="med-form" class="card form hidden">
         <h3 id="med-form-title" class="form-heading">新增藥物</h3>
         <label>藥名
-          <input type="text" id="m-name" required maxlength="60" placeholder="例如：降血壓藥、維他命 D">
+          <input type="text" id="m-name" required maxlength="60" list="med-suggest" placeholder="例如：降血壓藥、維他命 D">
         </label>
+        <datalist id="med-suggest"></datalist>
         <label>劑量
           <input type="text" id="m-dose" maxlength="40" placeholder="例如：1 顆、5 ml">
         </label>
-        <div>
-          <div class="field-label">服用時間</div>
-          <div id="m-times" class="times"></div>
-          <button type="button" id="btn-add-time" class="btn small-btn">＋ 新增時間</button>
+        <label class="check"><input type="checkbox" id="m-prn"> 需要時才吃（例如止痛藥、退燒藥、助眠藥）</label>
+        <div id="m-prn-fields" class="row hidden">
+          <label>一天最多幾次<input type="number" id="m-prn-max" min="1" max="24" step="1" inputmode="numeric" placeholder="例如 4"></label>
+          <label>至少間隔幾小時<input type="number" id="m-prn-gap" min="1" max="72" step="0.5" inputmode="decimal" placeholder="例如 4"></label>
         </div>
-        <div>
-          <div class="field-label">服用日</div>
-          <div id="m-days" class="days"></div>
+        <div id="m-schedule">
+          <div>
+            <div class="field-label">服用時間</div>
+            <div id="m-times" class="times"></div>
+            <button type="button" id="btn-add-time" class="btn small-btn">＋ 新增時間</button>
+          </div>
+          <div>
+            <div class="field-label">服用日</div>
+            <div id="m-days" class="days"></div>
+          </div>
         </div>
         <label>開始日期
           <input type="date" id="m-start">
@@ -481,6 +489,14 @@
       </div>
       <div id="advice-highlight" class="card advice-highlight"></div>
 
+      <div id="advice-insights" class="hidden">
+        <h2 class="section-title">從你的紀錄發現</h2>
+        <div class="card">
+          <ul id="insight-list" class="insights"></ul>
+          <p class="muted small">比較近 90 天的紀錄，每組至少 3 天才會顯示。這是相關性，不代表因果；紀錄越多越可靠。只在這支手機上計算。</p>
+        </div>
+      </div>
+
       <h2 class="section-title" id="advice-overview-title">本月概況</h2>
       <div class="card">
         <table class="compare" id="advice-compare"></table>
@@ -802,6 +818,7 @@
   <script src="bp722.js"></script>
   <script src="visit.js"></script>
   <script src="ai.js"></script>
+  <script src="insights.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

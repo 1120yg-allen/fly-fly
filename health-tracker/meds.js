@@ -219,3 +219,42 @@ function markRefillPicked(med, n) {
   const add = st ? Math.round(med.rx.days * dailyDoses(med) * (med.perDose || 1)) : 0;
   return upsert('meds', { ...med, rx, ...(st ? { stock: st.left + add, stockDate: dateKey(new Date()) } : {}) });
 }
+
+/* ---------- 需要時才吃的藥（prn） ----------
+ * med.prn = true：沒有固定時間，不會提醒；med.prnMax 一天最多幾次、med.prnGap 至少間隔幾小時（都可不填）
+ * 每次服用記成一筆 dose（status: taken），剩餘藥量會一起扣除
+ */
+function prnStatus(med, now = new Date()) {
+  const today = dateKey(now);
+  const logs = live('doses').filter((d) => d.medId === med.id && d.status === 'taken').sort((a, b) => b.at - a.at);
+  const todayCount = logs.filter((d) => d.date === today).length;
+  const last = logs[0] || null;
+  const hoursSince = last ? (now.getTime() - last.at) / 3600e3 : null;
+  const weekFrom = dateKey(new Date(now.getTime() - 6 * 864e5));
+  return {
+    todayCount, last, hoursSince,
+    week: logs.filter((d) => d.date >= weekFrom).length,
+    overMax: !!med.prnMax && todayCount >= med.prnMax,
+    tooSoon: !!med.prnGap && hoursSince != null && hoursSince < med.prnGap,
+  };
+}
+
+/** 某段期間用了幾次 */
+const prnCount = (med, fromDate) => live('doses').filter((d) => d.medId === med.id && d.status === 'taken' && d.date >= fromDate).length;
+
+function logPrnDose(med, now = new Date()) {
+  const date = dateKey(now);
+  const time = `${pad2(now.getHours())}:${pad2(now.getMinutes())}`;
+  return upsert('doses', { id: `${med.id}@${date}T${time}#${now.getTime() % 100000}`, profileId: med.profileId, medId: med.id, date, time, status: 'taken', at: now.getTime(), prn: true });
+}
+
+/** 藥名輸入建議：台灣常見慢性病與常備藥的學名（只當輸入建議，不代表用藥建議） */
+const MED_SUGGESTIONS = [
+  'Amlodipine（降血壓）', 'Losartan（降血壓）', 'Valsartan（降血壓）', 'Bisoprolol（降血壓、心跳）', 'Hydrochlorothiazide（利尿降壓）',
+  'Metformin（降血糖）', 'Glimepiride（降血糖）', 'Linagliptin（降血糖）', 'Empagliflozin（降血糖）', 'Dapagliflozin（降血糖）', '胰島素',
+  'Atorvastatin（降血脂）', 'Rosuvastatin（降血脂）', 'Ezetimibe（降血脂）', 'Aspirin（阿斯匹靈）', 'Clopidogrel（抗血小板）',
+  'Allopurinol（降尿酸）', 'Febuxostat（降尿酸）', 'Levothyroxine（甲狀腺素）', 'Omeprazole（胃藥）', 'Esomeprazole（胃藥）',
+  'Acetaminophen（普拿疼、止痛退燒）', 'Ibuprofen（止痛消炎）', 'Naproxen（止痛消炎）', 'Celecoxib（止痛消炎）',
+  'Zolpidem（助眠）', 'Alprazolam（抗焦慮）', 'Cetirizine（抗過敏）', 'Loratadine（抗過敏）',
+  '維生素 D', '鈣片', '魚油', '葉酸', '鐵劑', 'B 群',
+];

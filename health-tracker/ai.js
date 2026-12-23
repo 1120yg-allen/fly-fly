@@ -60,6 +60,10 @@ function visitSummaryText(p, days) {
   if (meds.length) {
     lines.push('目前用藥：');
     for (const m of meds) {
+      if (m.prn) {
+        lines.push(`- ${m.name}${m.dose ? ` ${m.dose}` : ''}，需要時服用，近 ${Math.min(days, 30)} 天用了 ${prnCount(m, addDays(dateKey(new Date()), -(Math.min(days, 30) - 1)))} 次`);
+        continue;
+      }
       const { due, taken } = adherence(m, Math.min(days, 30));
       lines.push(`- ${m.name}${m.dose ? ` ${m.dose}` : ''}，${m.days.length === 7 ? '每天' : `每週 ${m.days.length} 天`} ${m.times.join('、')}${due ? `，近期服藥率 ${Math.round((taken / due) * 100)}%` : ''}`);
     }

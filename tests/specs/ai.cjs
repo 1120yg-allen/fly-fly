@@ -16,8 +16,24 @@ function sse(chunks, stopReason = 'end_turn') {
 async function setup(browser, base, respond) {
   const p = await newPage(browser, base);
   p.requests = [];
+  p.logs = [];
+  p.on('console', (m) => p.logs.push(`${m.type()}: ${m.text()}`));
+  p.on('requestfailed', (r) => p.logs.push(`requestfailed ${r.method()} ${r.url()} ${r.failure()?.errorText}`));
+  // 等待失敗時附上 toast 與主控台，方便在 CI 看出原因
+  const wait = p.waitForFunction.bind(p);
+  p.waitForFunction = async (...a) => {
+    try { return await wait(...a); } catch (e) {
+      const toast = await p.evaluate(() => $('#toast').textContent).catch(() => '?');
+      throw new Error(`${e.message.split('\n')[0]}｜toast=${toast}｜requests=${p.requests.map((r) => r.url).join(',')}｜logs=${p.logs.slice(-8).join(' / ')}`);
+    }
+  };
   await p.route('https://api.anthropic.com/**', async (route) => {
     const req = route.request();
+    // WebKit 會把 CORS 預檢（OPTIONS）也交給 route；真正的 API 會回 CORS 標頭，模擬也要
+    const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-expose-headers': '*' };
+    if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+    const fulfill = route.fulfill.bind(route);
+    route.fulfill = (o) => fulfill({ ...o, headers: { ...cors, ...(o.headers || {}) } });
     p.requests.push({ url: req.url(), headers: await req.allHeaders(), body: JSON.parse(req.postData() || '{}') });
     await respond(route);
   });
