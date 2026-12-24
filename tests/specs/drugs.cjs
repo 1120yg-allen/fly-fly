@@ -37,4 +37,22 @@ module.exports = {
     assert.ok(r.length >= 1 && r.every((o) => o.label === '常見名稱'));
     assert.deepEqual(p.errors.filter((e) => !/404/.test(e)), []);
   },
+
+  async '真的食藥署藥品資料：常用藥都找得到，搜尋夠快'({ browser, base }) {
+    const p = await newPage(browser, base);
+    const r = await p.evaluate(async () => {
+      const t0 = performance.now();
+      const res = {};
+      for (const q of ['amlodipine', 'metformin', '普拿疼', 'Panadol', 'aspirin', '降血壓']) res[q] = (await suggestDrugs(q)).map((o) => o.value);
+      const first = performance.now() - t0;
+      const t1 = performance.now();
+      for (let i = 0; i < 20; i++) await suggestDrugs('atorvastatin');
+      return { res, first, each: (performance.now() - t1) / 20, n: (await loadDrugNames()).length };
+    });
+    assert.ok(r.n > 10000, `藥名數量 ${r.n}`);
+    for (const q of ['amlodipine', 'metformin', '普拿疼', 'Panadol', 'aspirin']) assert.ok(r.res[q].length >= 5, `${q}：${r.res[q].length}`);
+    assert.ok(r.res['普拿疼'].some((v) => v.includes('普拿疼')));
+    assert.ok(r.each < 50, `每次搜尋 ${r.each.toFixed(1)} ms`);
+    assert.deepEqual(p.errors, []);
+  },
 };
