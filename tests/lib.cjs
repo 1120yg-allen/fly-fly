@@ -60,7 +60,12 @@ function mockCapacitor(platform) {
         cancel: ({ notifications }) => { window.__pending = window.__pending.filter((n) => !notifications.some((x) => x.id === n.id)); return ok(); },
         schedule: ({ notifications }) => { window.__pending.push(...notifications); return ok(); },
       },
-      Filesystem: { writeFile: (o) => Promise.resolve({ uri: 'file:///cache/' + o.path }) },
+      Filesystem: {
+        // 寫入的檔案記在 window.__files（key：目錄/路徑）
+        writeFile: (o) => { (window.__files ||= {})[`${o.directory}/${o.path}`] = o.data; return Promise.resolve({ uri: `file:///${o.directory}/${o.path}` }); },
+        readdir: (o) => Promise.resolve({ files: Object.keys(window.__files || {}).filter((k) => k.startsWith(`${o.directory}/${o.path}/`)).map((k) => ({ name: k.split('/').pop() })) }),
+        deleteFile: (o) => { delete (window.__files || {})[`${o.directory}/${o.path}`]; return ok(); },
+      },
       Share: { share: (o) => { window.__shared = o; return ok(); } },
       HealthKit: {
         isAvailable: () => Promise.resolve({ value: true }), requestAuthorization: ok,

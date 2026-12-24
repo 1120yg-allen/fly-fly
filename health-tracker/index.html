@@ -27,6 +27,8 @@
         <div id="hello-sub" class="hello-sub"></div>
       </div>
 
+      <div id="home-care" class="home-group hidden"></div>
+
       <h2 class="section-title">快速記錄</h2>
       <div id="quick-add" class="quick-grid"></div>
 
@@ -200,6 +202,7 @@
         <div class="form-actions wrap">
           <button type="button" id="btn-rh-send-plan" class="btn primary">傳計畫給個案</button>
           <button type="button" id="btn-rh-plan2" class="btn">編輯計畫與回診</button>
+          <button type="button" id="btn-rh-caseload" class="btn">個案總覽</button>
         </div>
       </div>
       <div id="rh-safety" class="card banner hidden"></div>
@@ -407,6 +410,18 @@
     </section>
 
     <!-- 復健報告 -->
+    <section id="view-rh-caseload" class="view">
+      <div class="form-actions wrap">
+        <button type="button" class="btn ghost" data-back="rehab">‹ 返回</button>
+        <button type="button" id="btn-cl-csv" class="btn">匯出 CSV</button>
+      </div>
+      <h2 class="section-title">個案總覽</h2>
+      <p id="cl-summary" class="muted small"></p>
+      <ul id="cl-list" class="case-list"></ul>
+      <p id="cl-empty" class="card muted small hidden">還沒有復健個案。在「成員」新增個案並建立居家運動計畫，或打開個案傳來的回報連結加入。</p>
+      <p class="muted small">依紅旗、疼痛上升、完成率偏低、運動太難或會痛、太久沒有新資料的順序排列。只用這台裝置上的資料計算，僅供參考，臨床判斷仍以治療師的評估為準。</p>
+    </section>
+
     <section id="view-rh-report" class="view">
       <div class="form-actions wrap no-print">
         <button type="button" class="btn ghost" data-back="rehab">‹ 返回</button>
@@ -586,6 +601,31 @@
         </div>
       </form>
 
+      <h2 class="section-title hidden" id="care-section">照顧家人</h2>
+      <div class="card form hidden" id="care-card">
+        <p class="muted small">在這支手機上提醒你：家人漏藥、量到明顯異常的數值，或好幾天沒有記錄。設定只存在這支手機，被照顧的家人不會收到這些提醒。家人用自己的手機記錄時，請兩邊開啟同一個「雲端同步」帳號。</p>
+        <div class="field-label">要關心誰</div>
+        <div id="care-watch" class="care-watch"></div>
+        <label>漏藥多久後提醒
+          <select id="care-missed">
+            <option value="1">超過 1 小時</option>
+            <option value="2">超過 2 小時</option>
+            <option value="4">超過 4 小時</option>
+            <option value="0">不提醒漏藥</option>
+          </select>
+        </label>
+        <label>幾天沒有紀錄時提醒
+          <select id="care-idle">
+            <option value="2">2 天</option>
+            <option value="3">3 天</option>
+            <option value="7">7 天</option>
+            <option value="0">不提醒</option>
+          </select>
+        </label>
+        <label class="check"><input type="checkbox" id="care-abnormal" checked> 量到明顯異常的數值時提醒（血壓、血糖、體溫、心率、劇烈疼痛、復健警訊）</label>
+        <p class="muted small">App 完全關閉時無法即時判斷，下次打開或回到 App 時才會提醒；緊急狀況請直接撥打 119。</p>
+      </div>
+
       <h2 class="section-title">資料保存狀態</h2>
       <div class="card form" id="storage-card">
         <ul class="storage-status">
@@ -716,6 +756,21 @@
         </div>
       </div>
 
+      <h2 class="section-title" id="snap-section">自動還原點</h2>
+      <div class="card form">
+        <label class="check"><input type="checkbox" id="st-autobackup" checked> 每天自動在這台裝置保留一份備份</label>
+        <p class="muted small" id="snap-note"></p>
+        <ul class="snap-list" id="snap-list"></ul>
+        <label>多久提醒我備份到雲端
+          <select id="st-remind-days">
+            <option value="7">每 7 天</option>
+            <option value="14">每 14 天</option>
+            <option value="30">每 30 天</option>
+            <option value="0">不要提醒</option>
+          </select>
+        </label>
+      </div>
+
       <h2 class="section-title">資料備份</h2>
       <div class="card form">
         <p class="muted small">建議定期匯出備份。JSON 包含所有成員與服藥資料，可再匯入。</p>
@@ -811,14 +866,17 @@
   <script src="config.js"></script>
   <script src="line.js"></script>
   <script src="integrations.js"></script>
+  <script src="autobackup.js"></script>
   <script src="prefs.js"></script>
   <script src="rehab-catalog.js"></script>
   <script src="rehab.js"></script>
   <script src="rehab-ui.js"></script>
+  <script src="caseload.js"></script>
   <script src="bp722.js"></script>
   <script src="visit.js"></script>
   <script src="ai.js"></script>
   <script src="insights.js"></script>
+  <script src="care.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

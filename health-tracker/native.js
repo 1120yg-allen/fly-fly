@@ -95,6 +95,32 @@ const Native = (() => {
     }
   }
 
+  /** 立刻跳一則通知（照顧家人的提醒）；不帶 app 標記，重新排程服藥提醒時不會被取消 */
+  async function notifyNow(key, title, body, extra = {}) {
+    if (!enabled || !LN || (await permission(false)) !== 'granted') return false;
+    await LN.schedule({
+      notifications: [{ id: hashId(key), title, body, schedule: { at: new Date(Date.now() + 1000), allowWhileIdle: true }, smallIcon: 'ic_stat_health', iconColor: '#0f766e', extra: { care: true, ...extra } }],
+    });
+    return true;
+  }
+
+  /**
+   * 自動備份檔：iOS 寫到「文件」資料夾（「檔案」App →「我的 iPhone」→「健康紀錄」→「自動備份」，iCloud 備份手機時會一起備份）；
+   * Android 寫到 App 資料夾（Android 系統備份會一併備份到 Google 雲端硬碟）。只保留最新的 keep 份。
+   */
+  async function saveBackupFile(filename, content, keep = 7) {
+    if (!enabled || !FS) return null;
+    const directory = platform === 'ios' ? 'DOCUMENTS' : 'DATA';
+    const dir = platform === 'ios' ? '自動備份' : 'auto-backup';
+    const { uri } = await FS.writeFile({ path: `${dir}/${filename}`, data: content, directory, encoding: 'utf8', recursive: true });
+    try {
+      const { files } = await FS.readdir({ path: dir, directory });
+      const names = files.map((f) => (typeof f === 'string' ? f : f.name)).filter((n) => /^health-backup-.*\.json$/.test(n)).sort().reverse();
+      for (const n of names.slice(keep)) await FS.deleteFile({ path: `${dir}/${n}`, directory });
+    } catch (e) { console.warn('無法整理舊的備份檔', e); }
+    return uri;
+  }
+
   /** 用系統分享選單分享一段文字（LINE、訊息、Email…） */
   async function shareText(text) {
     try {
@@ -132,5 +158,5 @@ const Native = (() => {
     openStore: () => HC.openStore(),
   } : null;
 
-  return { enabled, platform, init, permission, schedule, shareFile, shareText, health };
+  return { enabled, platform, init, permission, schedule, notifyNow, shareFile, saveBackupFile, shareText, health };
 })();

@@ -8,7 +8,7 @@ const fs = require('node:fs');
 const { assert, newPage } = require('../lib.cjs');
 
 const AXE = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
-const VIEWS = ['home', 'add', 'meds', 'rehab', 'labs', 'advice', 'history', 'settings', 'visit', 'bp722', 'rh-plan', 'rh-report', 'rh-check'];
+const VIEWS = ['home', 'add', 'meds', 'rehab', 'labs', 'advice', 'history', 'settings', 'visit', 'bp722', 'rh-plan', 'rh-report', 'rh-check', 'rh-caseload'];
 
 async function seed(p) {
   await p.evaluate(() => {
@@ -29,7 +29,13 @@ async function seed(p) {
     upsert('rehab', { id: 'a1', profileId: pid, kind: 'assess', time: `${today}T12:00`, values: { test: 'grip', side: 'R', value: 25 } });
     upsert('rehab', { id: 'f1', profileId: pid, kind: 'flags', time: `${today}T12:00`, values: { type: 'red', yes: [] } });
     rehabReportState = { rep: readReport(buildReport(pid)), mode: 'preview' };
+    // 治療師模式、照顧家人的提醒、自動還原點都要顯示出來檢查
+    local.therapist = { on: true, name: '王治療師' };
+    upsert('profiles', { id: 'mom', name: '媽媽', avatar: '👵', updatedAt: Date.now() });
+    upsert('entries', { id: 'mbp', profileId: 'mom', type: 'bp', time: toLocalInput(new Date(Date.now() - 600e3)), values: { sys: 190, dia: 118 } });
+    local.care = { watch: ['mom'] };
   });
+  await p.evaluate(() => AutoBackup.take('auto'));
 }
 
 async function check(p) {

@@ -1,6 +1,6 @@
 // 離線快取：先回應快取，同時在背景更新
-const CACHE = 'health-tracker-v17';
-const ASSETS = ['./', 'index.html', 'styles.css', 'native.js', 'store.js', 'sync.js', 'meds.js', 'lab-catalog.js', 'labs.js', 'ocr.js', 'advice.js', 'config.js', 'line.js', 'integrations.js', 'prefs.js', 'rehab-catalog.js', 'rehab.js', 'rehab-ui.js', 'bp722.js', 'visit.js', 'ai.js', 'insights.js', 'app.js', 'manifest.json', 'icon.svg', 'privacy.html', 'support.html', 'doc.css', 'handoff.html'];
+const CACHE = 'health-tracker-v18';
+const ASSETS = ['./', 'index.html', 'styles.css', 'native.js', 'store.js', 'sync.js', 'meds.js', 'lab-catalog.js', 'labs.js', 'ocr.js', 'advice.js', 'config.js', 'line.js', 'integrations.js', 'autobackup.js', 'prefs.js', 'rehab-catalog.js', 'rehab.js', 'rehab-ui.js', 'caseload.js', 'bp722.js', 'visit.js', 'ai.js', 'insights.js', 'care.js', 'app.js', 'manifest.json', 'icon.svg', 'privacy.html', 'support.html', 'doc.css', 'handoff.html'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));

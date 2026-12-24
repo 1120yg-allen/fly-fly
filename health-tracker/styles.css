@@ -490,3 +490,42 @@ details > summary { min-height: 32px; padding-top: 6px; padding-bottom: 6px; }
 .insight { display: flex; gap: 10px; align-items: flex-start; }
 .insight-icon { font-size: 1.4rem; line-height: 1.2; }
 .insight-title { font-weight: 600; }
+
+/* 自動還原點 */
+.snap-list { list-style: none; margin: 4px 0 8px; padding: 0; }
+.snap-list li { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--border); }
+.snap-list li:last-child { border-bottom: 0; }
+.snap-list .body { flex: 1; min-width: 0; }
+.snap-list .title { font-weight: 600; font-size: .95rem; }
+.snap-list .meta { font-size: .82rem; color: var(--muted); overflow-wrap: anywhere; }
+.snap-list .tag { margin-left: 6px; font-size: .75rem; font-weight: 500; padding: 1px 6px; border-radius: 999px; background: var(--bg); border: 1px solid var(--border); color: var(--muted); }
+
+/* 照顧家人 */
+.care-alert { border-left: 4px solid var(--warn, #d97706); }
+.care-alert.red { border-left-color: var(--danger, #dc2626); }
+.care-head { display: flex; gap: 10px; align-items: flex-start; }
+.care-head .icon { font-size: 1.4rem; line-height: 1.2; }
+.care-head .body { flex: 1; min-width: 0; }
+.care-head .title { font-weight: 600; }
+.care-head .meta { font-size: .85rem; color: var(--muted); overflow-wrap: anywhere; }
+.care-urgent { margin: 8px 0 0; color: var(--danger, #dc2626); font-weight: 600; }
+.care-alert .form-actions { margin-top: 10px; }
+.care-watch { display: grid; gap: 4px; margin-bottom: 8px; }
+
+/* 治療師：個案總覽 */
+.case-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.case-row { border-left: 4px solid var(--border); }
+.case-row.yellow { border-left-color: var(--warn); }
+.case-row.red { border-left-color: var(--danger); }
+.case-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; align-items: baseline; }
+.case-name { font-weight: 600; font-size: 1.02rem; }
+.case-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0 6px; }
+.case-stats div { display: grid; gap: 2px; }
+.case-stats strong { font-size: 1.15rem; }
+.trend { font-size: .8rem; margin-left: 2px; }
+.trend.good { color: var(--ok, #15803d); }
+.trend.bad { color: var(--danger); }
+.case-issues { margin: 6px 0 4px; padding-left: 1.2em; font-size: .9rem; }
+.case-issues li.red { color: var(--danger); font-weight: 600; }
+.case-issues li.info { color: var(--muted); }
+.case-ok { margin: 6px 0 4px; }

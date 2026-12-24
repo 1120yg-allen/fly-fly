@@ -251,6 +251,7 @@ function renderView() {
   if (currentView === 'rh-plan') renderRehabPlan();
   if (currentView === 'rh-report') renderRehabReport();
   if (currentView === 'rh-check') renderRehabCheck();
+  if (currentView === 'rh-caseload') renderCaseload();
   if (currentView === 'bp722') renderBp722();
   if (currentView === 'visit') renderVisit();
   if (currentView === 'add') updateBp722Hint();
@@ -339,6 +340,7 @@ function renderHomeSupply() {
 }
 
 function renderHome() {
+  renderHomeCare();
   renderHomeSupply();
   renderHomeBp722();
   renderHomeRehab();
@@ -1854,6 +1856,8 @@ function renderSettings() {
   renderSync();
   renderCloudBackup();
   renderStorageStatus();
+  renderSnapshots();
+  renderCareSettings();
   renderTherapistSettings();
   renderPrefsSettings();
   renderAiSettings();
@@ -1895,7 +1899,7 @@ function markBackedUp() {
 const fmtBytes = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n >= 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`);
 const isStandalone = () => window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone === true;
 const isIOS = () => /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-const BACKUP_REMIND_DAYS = 30;
+const remindDays = () => (local.backupRemindDays ?? 30);
 
 function daysSinceBackup() {
   return local.lastBackupAt ? Math.floor((Date.now() - local.lastBackupAt) / 864e5) : null;
@@ -1906,7 +1910,8 @@ function needsBackupReminder() {
   const records = live('entries').length;
   if (records < 20) return false;
   const d = daysSinceBackup();
-  if (d != null) return d >= BACKUP_REMIND_DAYS;
+  if (!remindDays()) return false;
+  if (d != null) return d >= remindDays();
   const first = Math.min(...live('entries').map((e) => e.updatedAt || Date.now()));
   return Date.now() - first > 14 * 864e5;
 }
@@ -1941,7 +1946,7 @@ async function renderStorageStatus() {
   const d = daysSinceBackup();
   const bEl = $('#st-backup');
   bEl.textContent = d == null ? '從未備份' : d === 0 ? '今天' : `${d} 天前`;
-  bEl.className = d == null || d >= BACKUP_REMIND_DAYS ? 'warn' : 'ok';
+  bEl.className = d == null || (remindDays() && d >= remindDays()) ? 'warn' : 'ok';
   const tips = [];
   if (storage.error) tips.push(`⚠️ 最近一次儲存失敗（${storage.error}），請立即備份。`);
   if (Native.enabled) tips.push('資料存在 App 內，不會被自動清除；Android 的系統備份（設定 → Google → 備份）也會一併備份 App 資料；iPhone 請定期用下方「匯出備份檔」存一份備份。解除安裝 App 會刪除資料，請先備份。');
@@ -1950,6 +1955,53 @@ async function renderStorageStatus() {
   if (storage.backend !== 'indexedDB') tips.push('這個瀏覽器（或無痕模式）無法使用 IndexedDB，容量約 5 MB，請定期備份。');
   if (!Native.enabled) tips.push('清除瀏覽器的網站資料會一併刪除紀錄，換手機前請先備份。');
   $('#st-tip').textContent = tips.join(' ');
+}
+
+/* ---------- 自動還原點 ---------- */
+const fmtStamp = (t) => { const d = new Date(t); return `${fmtDate(d)} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+
+async function renderSnapshots() {
+  const on = AutoBackup.settings().on;
+  $('#st-autobackup').checked = on;
+  $('#st-autobackup').disabled = !AutoBackup.available();
+  $('#st-remind-days').value = String(remindDays());
+  const notes = {
+    ios: '也會在「檔案」App →「我的 iPhone」→「健康紀錄」→「自動備份」存一份備份檔，iCloud 備份手機時會一起備份。',
+    android: 'Android 的系統備份（設定 → Google → 備份）會把 App 資料和這些還原點一起備份到 Google 雲端硬碟。',
+  };
+  $('#snap-note').textContent = !AutoBackup.available()
+    ? '這個瀏覽器（或無痕模式）無法使用 IndexedDB，不能保留還原點，請定期匯出備份。'
+    : `每天第一次打開時保留一份，最多 ${AutoBackup.KEEP_AUTO} 份；匯入、還原或清除全部資料前也會先留一份。誤刪或匯入錯誤時可以從這裡找回。${notes[Native.platform] || '還原點存在這個瀏覽器裡，清除瀏覽器資料或換手機時會一起消失，請另外備份到雲端。'}`;
+  const snaps = await AutoBackup.list();
+  $('#snap-list').innerHTML = snaps.length ? snaps.map((sn) => `
+    <li>
+      <div class="body">
+        <div class="title">${fmtStamp(sn.at)}<span class="tag">${AutoBackup.REASONS[sn.reason] || ''}</span></div>
+        <div class="meta">${escapeHTML(sn.profiles.join('、'))} · ${sn.records} 筆紀錄 · ${sn.meds} 種藥</div>
+      </div>
+      <button type="button" class="btn small-btn" data-act="restore" data-id="${sn.id}">找回</button>
+      <button type="button" class="btn small-btn ghost" data-act="del" data-id="${sn.id}" aria-label="刪除 ${fmtStamp(sn.at)} 的還原點">刪除</button>
+    </li>`).join('') : `<li class="muted small">${on && AutoBackup.available() ? '還沒有還原點，明天打開 App 時會自動建立。' : '目前沒有還原點。'}</li>`;
+}
+
+async function onSnapshotAction(ev) {
+  const btn = ev.target.closest('button[data-act]');
+  if (!btn) return;
+  const snap = (await AutoBackup.list()).find((s) => s.id === btn.dataset.id);
+  if (!snap) return;
+  if (btn.dataset.act === 'del') {
+    if (!confirm(`刪除 ${fmtStamp(snap.at)} 的還原點？`)) return;
+    await AutoBackup.remove(snap.id);
+    return renderSnapshots();
+  }
+  if (!confirm(`從 ${fmtStamp(snap.at)} 的還原點找回資料？\n\n當時有、但後來被刪除或修改的紀錄，會恢復成當時的內容；之後新增的紀錄會保留。找回前會先自動保留一份目前的資料。`)) return;
+  try {
+    const n = await withBusy(btn, '找回中…', () => AutoBackup.restore(snap.id));
+    renderView();
+    toast(n ? `已找回 ${n} 筆資料` : '目前的資料和還原點相同，不需要找回');
+  } catch (e) {
+    toast(e.message || '找回失敗');
+  }
 }
 
 async function backupNow() {
@@ -2001,6 +2053,7 @@ function exportCSV() {
 
 /** 合併備份資料（JSON 檔或 Google 雲端硬碟），回傳新增筆數 */
 function importBackupData(data) {
+  AutoBackup.take('before-import');
   let incoming;
   if (Array.isArray(data?.profiles)) {
     incoming = sanitize(data);
@@ -2180,16 +2233,17 @@ async function onGDriveRestore(ev) {
   }
 }
 
-function clearAll() {
+async function clearAll() {
   const msg = Sync.enabled
-    ? '確定清除所有成員、紀錄與藥物？雲端與其他同步裝置上的資料也會一起刪除，此動作無法復原。'
-    : '確定清除所有成員、紀錄與藥物？此動作無法復原，建議先匯出備份。';
+    ? '確定清除所有成員、紀錄與藥物？雲端與其他同步裝置上的資料也會一起刪除。'
+    : '確定清除所有成員、紀錄與藥物？建議先匯出備份。';
   if (!confirm(msg)) return;
+  const snap = await AutoBackup.take('before-clear');
   for (const c of COLLECTIONS) db[c] = db[c].map((r) => (r.deleted ? r : tombstone(c, r)));
   ensureProfile();
   persist();
   renderView();
-  toast('已清除全部資料');
+  toast(snap ? '已清除全部資料（清除前的資料保留在「自動還原點」）' : '已清除全部資料');
 }
 
 /* ---------- 初始化 ---------- */
@@ -2332,7 +2386,7 @@ async function init() {
     toast('已停止同步');
   });
   Sync.onStatus(renderSyncStatus);
-  Sync.onRemoteChange = () => { renderView(); toast('已從雲端更新資料'); };
+  Sync.onRemoteChange = () => { renderView(); toast('已從雲端更新資料'); checkCare(); };
   onDataChange(() => Sync.schedule());
 
   // 備份
@@ -2397,6 +2451,27 @@ async function init() {
     toast(local.gdrive.clientId ? '已儲存用戶端 ID' : '已清除用戶端 ID');
   });
   $('#btn-export-csv').addEventListener('click', exportCSV);
+  $('#snap-list').addEventListener('click', onSnapshotAction);
+  $('#home-care').addEventListener('click', onCareAction);
+  $('#btn-rh-caseload').addEventListener('click', () => showView('rh-caseload'));
+  $('#cl-list').addEventListener('click', onCaseloadAction);
+  $('#btn-cl-csv').addEventListener('click', () => {
+    const name = `caseload-${dayKey(new Date())}.csv`;
+    if (Native.enabled) Native.shareFile(name, caseloadCSV()); else download(name, caseloadCSV(), 'text/csv');
+  });
+  $('#care-card').addEventListener('change', () => { saveCareSettings(); checkCare(); });
+  $('#st-autobackup').addEventListener('change', (e) => {
+    local.autoBackup = { ...(local.autoBackup || {}), on: e.target.checked };
+    persistLocal();
+    toast(e.target.checked ? '已開啟自動還原點' : '已關閉自動還原點（已保留的還原點不會刪除）');
+    renderSnapshots();
+  });
+  $('#st-remind-days').addEventListener('change', (e) => {
+    local.backupRemindDays = Number(e.target.value);
+    persistLocal();
+    renderStorageStatus();
+    renderHomeBackup();
+  });
   $('#import-file').addEventListener('change', (e) => {
     if (e.target.files[0]) importJSON(e.target.files[0]);
     e.target.value = '';
@@ -2447,7 +2522,8 @@ async function init() {
   checkReminders(onInAppReminder);
   checkRehabReminders(onRehabReminder);
   checkBp722Reminders(onRehabReminder);
-  setInterval(() => { checkReminders(onInAppReminder); checkRehabReminders(onRehabReminder); checkBp722Reminders(onRehabReminder); }, 30e3);
+  setInterval(() => { checkReminders(onInAppReminder); checkRehabReminders(onRehabReminder); checkBp722Reminders(onRehabReminder); checkCare(); }, 30e3);
+  checkCare();
   checkMonthlyReminder();
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible') return;
@@ -2456,13 +2532,30 @@ async function init() {
     checkRehabReminders(onRehabReminder);
     checkBp722Reminders(onRehabReminder);
     checkMonthlyReminder();
+    checkCare();
     if (currentView === 'home' || currentView === 'meds' || currentView === 'rehab') renderView();
     Sync.schedule(0);
+    runAutoBackup();
   });
   window.addEventListener('online', () => Sync.schedule(0));
 
   if (Sync.enabled) Sync.schedule(0);
   renderSyncStatus();
+  setTimeout(runAutoBackup, 1500);
+}
+
+/** 照顧家人：有新的提醒時，在 App 裡也跳出提示並更新首頁 */
+function checkCare() {
+  const fresh = checkCareAlerts();
+  if (!fresh.length) return;
+  const a = fresh[0];
+  toast(`${a.icon} ${a.name}：${a.title}${fresh.length > 1 ? `（另有 ${fresh.length - 1} 則）` : ''}`);
+  if (currentView === 'home') renderHomeCare();
+}
+
+/** 每天一次的自動還原點（啟動稍後再做，不拖慢開啟速度） */
+function runAutoBackup() {
+  AutoBackup.maybeAuto().then((snap) => { if (snap && currentView === 'settings') renderSnapshots(); }).catch(() => {});
 }
 
 document.addEventListener('DOMContentLoaded', () => init().catch((e) => {
