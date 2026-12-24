@@ -75,6 +75,11 @@ async function check(name, fn) {
     adb('install', '-r', '-g', APK); // -g：先給予執行期權限（含通知）
   }
   if (sdk >= 33) { try { adb('shell', 'pm', 'grant', PKG, 'android.permission.POST_NOTIFICATIONS'); } catch { /* 已給予 */ } }
+  // 螢幕關著或鎖定時，WebView 會暫停計時器與畫面更新（點擊會逾時、通知排不進去）：先喚醒、解鎖並保持開啟
+  for (const cmd of [['input', 'keyevent', 'KEYCODE_WAKEUP'], ['wm', 'dismiss-keyguard'], ['svc', 'power', 'stayon', 'true'], ['settings', 'put', 'system', 'screen_off_timeout', '1800000'], ['input', 'keyevent', '82']]) {
+    try { adb('shell', ...cmd); } catch { /* 舊版系統沒有這個指令 */ }
+  }
+  log(`螢幕狀態：${(adb('shell', 'dumpsys', 'power').match(/mWakefulness=\w+/) || ['?'])[0]}`);
   adb('logcat', '-c');
 
   let { page } = await launch();
