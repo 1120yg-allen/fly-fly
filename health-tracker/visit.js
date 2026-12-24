@@ -104,6 +104,18 @@ function renderVisit() {
       : '<p class="small">記錄的項目都在參考範圍內。</p>'}</div>`);
   }
 
+  // 健康存摺匯入的就醫與用藥：讓醫師知道其他院所開的藥（健保資料有延遲，至少看近 90 天）
+  const nhiDays = Math.max(days, 90);
+  const nhi = healthBankHistory(p.id, nhiDays);
+  if (nhi.visits.length || nhi.meds.length) {
+    parts.push(`<h3 class="section-title">健保就醫與用藥　<span class="muted small">健康存摺匯入，近 ${nhiDays} 天</span></h3><div class="card table-wrap">
+      ${nhi.meds.length ? `<table class="report-table"><thead><tr><th>藥名</th><th>最近開立</th><th>院所</th></tr></thead><tbody>${nhi.meds.slice(0, 20).map((m) => `
+        <tr><td>${escapeHTML(m.name)}</td><td>${fmtShortDate(m.last)}${m.n > 1 ? `<br><span class="muted small">${m.n} 次</span>` : ''}</td><td class="small">${escapeHTML([...m.places].join('、'))}</td></tr>`).join('')}</tbody></table>` : ''}
+      ${nhi.visits.length ? `<table class="report-table"><thead><tr><th>就醫日期</th><th>院所</th><th>診斷</th></tr></thead><tbody>${nhi.visits.slice(0, 15).map((e) => `
+        <tr><td>${fmtShortDate(e.time.slice(0, 10))}</td><td class="small">${escapeHTML(e.values.place || '')}</td><td class="small">${escapeHTML([e.values.code, e.values.dx].filter(Boolean).join(' '))}</td></tr>`).join('')}</tbody></table>` : ''}
+      <p class="muted small">健康存摺的資料可能延遲 1–2 個月，也不是完整的就醫紀錄。</p></div>`);
+  }
+
   if (activeExercises(p.id).length) {
     const today = dateKey(new Date());
     const adh = rehabAdherence(p.id, addDays(today, -Math.min(days, 28)), addDays(today, -1));

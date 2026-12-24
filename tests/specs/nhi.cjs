@@ -48,7 +48,8 @@ module.exports = {
     await p.click('.tabbar [data-view=labs]');
     await p.setInputFiles('#nhi-file', file);
     await p.waitForSelector('#btn-nhi-import');
-    assert.match(await text(p, '#sheet-title'), /找到 2 份檢驗、4 個數值/);
+    assert.match(await text(p, '#sheet-title'), /找到 2 份檢驗$/);
+    assert.match(await text(p, '#sheet-body'), /檢驗（4 個數值）/);
     assert.match(await text(p, '#sheet-body'), /臺大醫院/);
     assert.doesNotMatch(await text(p, '#sheet-body'), /A123456789|王大明/);
     await p.click('#btn-nhi-import');
@@ -92,6 +93,67 @@ module.exports = {
     assert.deepEqual(p.errors, []);
   },
 
+  async '就醫（ICD-10）與用藥（劑型）：匯入後列在門診報告，格式摘要不含任何值'({ browser, base }) {
+    const p = await newPage(browser, base);
+    const today = await p.evaluate(() => dateKey(new Date()));
+    const roc = (d) => `${Number(d.slice(0, 4)) - 1911}${d.slice(5, 7)}${d.slice(8, 10)}`;
+    const d1 = await p.evaluate(() => addDays(dateKey(new Date()), -10));
+    const d2 = await p.evaluate(() => addDays(dateKey(new Date()), -40));
+    const FILE = {
+      myhealthbank: {
+        bdata: { 'b1.1': 'A123456789', 'b1.2': '王大明', 'b1.3': '0470315' },
+        r1: [
+          { 'r1.1': '西醫門診', 'r1.2': '1', 'r1.3': '大安診所', 'r1.4': roc(d1), 'r1.5': 'E119', 'r1.6': '第二型糖尿病，無併發症', 'r1.7': '50',
+            r1_1: [
+              { 'r1_1.1': 'AC45678100', 'r1_1.2': 'Metformin 500mg 膜衣錠', 'r1_1.3': '28' },
+              { 'r1_1.1': 'BC12345678', 'r1_1.2': '脈優錠 5 毫克', 'r1_1.3': '28' },
+            ] },
+          { 'r1.1': '西醫門診', 'r1.2': '2', 'r1.3': '臺大醫院', 'r1.4': roc(d2), 'r1.5': 'I10', 'r1.6': '本態性高血壓', 'r1.7': '420',
+            r1_1: [{ 'r1_1.1': 'AC45678100', 'r1_1.2': 'Metformin 500mg 膜衣錠', 'r1_1.3': '28' }] },
+        ],
+      },
+    };
+    const r = await p.evaluate((d) => { const x = parseHealthBank(JSON.stringify(d)); delete x.root; return x; }, FILE);
+    assert.equal(r.count, 0);
+    assert.deepEqual(r.visits.map((v) => [v.date, v.place, v.code, v.dx, v.kind]), [
+      [d1, '大安診所', 'E11.9', '第二型糖尿病，無併發症', '西醫門診'],
+      [d2, '臺大醫院', 'I10', '本態性高血壓', '西醫門診'],
+    ]);
+    assert.deepEqual(r.meds.map((m) => [m.date, m.name, m.code, m.place]), [
+      [d1, 'Metformin 500mg 膜衣錠', 'AC45678100', '大安診所'],
+      [d1, '脈優錠 5 毫克', 'BC12345678', '大安診所'],
+      [d2, 'Metformin 500mg 膜衣錠', 'AC45678100', '臺大醫院'],
+    ]);
+
+    const file = path.join(os.tmpdir(), `nhi-visits-${Date.now()}.json`);
+    fs.writeFileSync(file, JSON.stringify(FILE));
+    await p.click('.tabbar [data-view=labs]');
+    await p.setInputFiles('#nhi-file', file);
+    await p.waitForSelector('#btn-nhi-import');
+    assert.match(await text(p, '#sheet-title'), /找到 2 次就醫、3 筆用藥/);
+    const shape = await text(p, '#nhi-shape');
+    assert.match(shape, /myhealthbank\.r1\[\]\.r1\.5：ICD 代碼×2/);
+    assert.match(shape, /身分證號格式×1/);
+    assert.doesNotMatch(shape, /A123456789|王大明|E119|Metformin|大安診所/);
+    await p.click('#btn-nhi-import');
+    await p.waitForFunction(() => /就醫 2 次，用藥 3 筆/.test($('#toast').textContent));
+    // 不會出現在歷史與圖表
+    assert.equal(await p.evaluate(() => myEntries().length), 0);
+    // 門診報告
+    await p.evaluate(() => showView('visit'));
+    const v = await text(p, '#v-body');
+    assert.match(v, /健保就醫與用藥/);
+    assert.match(v, /Metformin 500mg 膜衣錠.*2 次.*大安診所、臺大醫院/s);
+    assert.match(v, /E11\.9 第二型糖尿病，無併發症/);
+    // 再匯入一次不會重複
+    await p.click('.tabbar [data-view=labs]');
+    await p.setInputFiles('#nhi-file', file);
+    await p.click('#btn-nhi-import');
+    await p.waitForTimeout(200);
+    assert.equal(await p.evaluate(() => mine('entries').filter((e) => e.type === 'nhi-med').length), 3);
+    assert.deepEqual(p.errors, []);
+  },
+
   async '不是健康存摺的檔案時說明原因'({ browser, base }) {
     const p = await newPage(browser, base);
     const file = path.join(os.tmpdir(), `nhi-bad-${Date.now()}.json`);
@@ -99,7 +161,10 @@ module.exports = {
     await p.click('.tabbar [data-view=labs]');
     await p.setInputFiles('#nhi-file', file);
     await p.waitForFunction(() => $('#info-sheet').open);
-    assert.match(await text(p, '#sheet-title'), /沒有找到檢驗結果/);
+    assert.match(await text(p, '#sheet-title'), /沒有找到檢驗、就醫或用藥紀錄/);
+    // 格式摘要不含任何值
+    assert.match(await text(p, '#nhi-shape'), /hello：英數 1–10 字×1/);
+    assert.doesNotMatch(await text(p, '#nhi-shape'), /world/);
     fs.writeFileSync(file, 'not json');
     await p.evaluate(() => $('#info-sheet').close());
     await p.setInputFiles('#nhi-file', file);
