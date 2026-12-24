@@ -128,8 +128,10 @@ const Sync = (() => {
           throw e;
         }
       }
-      const changedLocally = fingerprint(merged) !== fingerprint(db);
+      // 只有雲端的資料讓本機改變時才算「從雲端更新」（等待網路時本機自己的修改不算）
+      const before = fingerprint(db);
       db = mergeData(db, merged);
+      const changedLocally = fingerprint(db) !== before;
       ensureProfile();
       persist(false);
       return changedLocally;

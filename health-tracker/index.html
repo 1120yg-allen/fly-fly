@@ -634,7 +634,12 @@
           </select>
         </label>
         <label class="check"><input type="checkbox" id="care-abnormal" checked> 量到明顯異常的數值時提醒（血壓、血糖、體溫、心率、劇烈疼痛、復健警訊）</label>
-        <p class="muted small">App 完全關閉時無法即時判斷，下次打開或回到 App 時才會提醒；緊急狀況請直接撥打 119。</p>
+        <p class="muted small">沒有開啟即時通知時，App 完全關閉就無法判斷，下次打開或回到 App 時才會提醒；緊急狀況請直接撥打 119。</p>
+        <div id="care-push" class="care-push">
+          <div class="field-label">即時通知（App 沒開也會提醒）</div>
+          <p class="muted small" id="care-push-status"></p>
+          <div class="form-actions"><button type="button" id="btn-care-push" class="btn hidden">在這支手機開啟即時通知</button></div>
+        </div>
       </div>
 
       <h2 class="section-title">資料保存狀態</h2>
@@ -893,6 +898,7 @@
   <script src="ai.js"></script>
   <script src="insights.js"></script>
   <script src="care.js"></script>
+  <script src="carepush.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

@@ -538,3 +538,4 @@ details > summary { min-height: 32px; padding-top: 6px; padding-bottom: 6px; }
 /* 意見回饋 */
 .fb-preview { white-space: pre-wrap; overflow-wrap: anywhere; font-size: .8rem; background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 8px; margin: 6px 0 0; }
 #fb-kinds { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.care-push { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); }

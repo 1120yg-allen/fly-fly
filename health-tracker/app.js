@@ -1858,6 +1858,7 @@ function renderSettings() {
   renderStorageStatus();
   renderSnapshots();
   renderCareSettings();
+  renderCarePush();
   renderTherapistSettings();
   renderPrefsSettings();
   renderAiSettings();
@@ -2395,6 +2396,8 @@ async function init() {
     toast('已停止同步');
   });
   Sync.onStatus(renderSyncStatus);
+  // 同步完成後，把照顧家人的即時通知交給伺服器排程
+  Sync.onStatus((st) => { if (st.state === 'idle') CarePush.syncJobs(); });
   Sync.onRemoteChange = () => { renderView(); toast('已從雲端更新資料'); checkCare(); };
   onDataChange(() => Sync.schedule());
 
@@ -2476,7 +2479,8 @@ async function init() {
     const name = `caseload-${dayKey(new Date())}.csv`;
     if (Native.enabled) Native.shareFile(name, caseloadCSV()); else download(name, caseloadCSV(), 'text/csv');
   });
-  $('#care-card').addEventListener('change', () => { saveCareSettings(); checkCare(); });
+  $('#care-card').addEventListener('change', () => { saveCareSettings(); checkCare(); CarePush.refreshWatch(); renderCarePush(); });
+  $('#btn-care-push').addEventListener('click', onCarePushButton);
   $('#st-autobackup').addEventListener('change', (e) => {
     local.autoBackup = { ...(local.autoBackup || {}), on: e.target.checked };
     persistLocal();

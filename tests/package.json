@@ -6,7 +6,8 @@
     "test": "node run.cjs"
   },
   "devDependencies": {
-    "playwright": "1.63.0",
-    "axe-core": "4.10.3"
+    "axe-core": "4.10.3",
+    "http_ece": "1.2.1",
+    "playwright": "1.63.0"
   }
 }
