@@ -132,6 +132,7 @@ The lab-report photo feature performs OCR on-device; photos are not uploaded.
 
 ## 送審前檢查
 
+- [ ] 請醫師／藥師／物理治療師審閱 [臨床審閱清單](../../docs/clinical-review.md)，依意見修改
 - [ ] 用 TestFlight 在真的 iPhone 上測試：新增紀錄、服藥通知、拍照辨識、從 Apple 健康讀取、照顧家人提醒、「檔案」App 裡的自動備份、匯出與還原備份
 - [ ] App Store Connect 的 App 隱私、年齡分級、類別、價格都已填寫
 - [ ] 上傳 `screenshots/` 的截圖（6.9 吋；其他尺寸 Apple 會自動縮放）

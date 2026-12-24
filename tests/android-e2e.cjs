@@ -49,6 +49,16 @@ async function launch() {
   return { webview, page };
 }
 
+/** 模擬器的 WebView 不一定會重繪畫面，Playwright 的點擊會等不到「穩定」：直接在頁面上操作元素 */
+const tap = (page, sel) => page.$eval(sel, (el) => { el.scrollIntoView({ block: 'center' }); el.click(); });
+const fillAt = (page, sel, index, value) => page.$$eval(sel, (els, [i, v]) => {
+  const el = els[i];
+  el.value = v;
+  el.dispatchEvent(new Event('input', { bubbles: true }));
+  el.dispatchEvent(new Event('change', { bubbles: true }));
+}, [index, value]);
+const focusWindow = () => (adb('shell', 'dumpsys', 'window').match(/mCurrentFocus=[^\n]*/) || ['?'])[0].trim();
+
 async function check(name, fn) {
   log(`開始：${name}`);
   try {
@@ -83,11 +93,25 @@ async function check(name, fn) {
   adb('logcat', '-c');
 
   let { page } = await launch();
+  // 頁面被關閉（WebView 重建）時重新接上
+  const ensurePage = async () => {
+    if (!page.isClosed()) return;
+    log(`頁面已關閉，重新接上（前景視窗：${focusWindow()}）`);
+    const webview = await device.webView({ pkg: PKG }, { timeout: 60e3 });
+    page = await webview.page();
+    page.errors = [];
+  };
+  log(`診斷：${JSON.stringify(await page.evaluate(() => new Promise((r) => {
+    const info = { visible: document.visibilityState, w: innerWidth, h: innerHeight, raf: false };
+    requestAnimationFrame(() => { info.raf = true; r(info); });
+    setTimeout(() => r(info), 3000);
+  })))}，前景視窗：${focusWindow()}`);
 
   await check('App 開啟，第一次使用顯示歡迎畫面', async () => {
-    await page.waitForSelector('#btn-ob-done', { timeout: 15e3 });
+    await page.waitForSelector('#btn-ob-done', { state: 'attached', timeout: 15e3 });
     await shot('onboarding');
-    await page.click('#btn-ob-done');
+    await tap(page, '#btn-ob-done');
+    await page.waitForFunction(() => prefs().onboarded && !$('#info-sheet').open);
     return page.evaluate(() => `${Native.platform}，WebView ${navigator.userAgent.match(/Chrome\/([\d.]+)/)?.[1] || '?'}`);
   });
 
@@ -97,10 +121,11 @@ async function check(name, fn) {
   });
 
   await check('新增血壓紀錄', async () => {
-    await page.click('#quick-add [data-type=bp]');
-    await page.fill('#f-fields input >> nth=0', '128');
-    await page.fill('#f-fields input >> nth=1', '82');
-    await page.click('#entry-form button[type=submit]');
+    await ensurePage();
+    await tap(page, '#quick-add [data-type=bp]');
+    await fillAt(page, '#f-fields input', 0, '128');
+    await fillAt(page, '#f-fields input', 1, '82');
+    await page.$eval('#entry-form', (f) => f.requestSubmit());
     await page.waitForFunction(() => mine('entries').some((e) => e.type === 'bp' && e.values.sys === 128));
     await page.evaluate(() => showView('home'));
     await sleep(500);
@@ -108,6 +133,7 @@ async function check(name, fn) {
   });
 
   await check('系統通知：服藥提醒排進 Android 的通知排程', async () => {
+    await ensurePage();
     assert.equal(await page.evaluate(() => Native.permission(false)), 'granted');
     const pending = await page.evaluate(async () => {
       const t = new Date(Date.now() + 10 * 60e3);
@@ -125,6 +151,7 @@ async function check(name, fn) {
   });
 
   await check('照顧家人：立即通知', async () => {
+    await ensurePage();
     const ok = await page.evaluate(() => Native.notifyNow('e2e-care', '🚨 測試：照顧家人通知', '這是自動測試', { view: 'home' }));
     assert.equal(ok, true);
     await sleep(2500);
@@ -137,6 +164,7 @@ async function check(name, fn) {
   });
 
   await check('Health Connect 狀態', async () => {
+    await ensurePage();
     const st = await page.evaluate(() => Native.health.status());
     assert.ok(['available', 'update'].includes(st), `狀態：${st}`);
     await page.evaluate(() => { showView('settings'); document.querySelector('#hi-section').scrollIntoView(); });
@@ -148,6 +176,7 @@ async function check(name, fn) {
   });
 
   await check('檔案存取（Filesystem）', async () => {
+    await ensurePage();
     const r = await page.evaluate(async () => {
       const FS = Capacitor.Plugins.Filesystem;
       await FS.writeFile({ path: 'e2e.json', data: '{"ok":true}', directory: 'DATA', encoding: 'utf8' });
@@ -159,6 +188,7 @@ async function check(name, fn) {
   });
 
   await check('自動還原點（IndexedDB）', async () => {
+    await ensurePage();
     const snap = await page.evaluate(() => AutoBackup.take('auto'));
     assert.ok(snap && snap.records >= 1, JSON.stringify(snap));
     return `${snap.records} 筆紀錄`;
@@ -179,6 +209,7 @@ async function check(name, fn) {
   });
 
   await check('大字模式在手機上的版面', async () => {
+    await ensurePage();
     await page.evaluate(() => { setPrefs({ large: true }); showView('home'); });
     await sleep(800);
     await shot('large-text');

@@ -7,11 +7,14 @@ on:
     branches: [main, claude/health-info-tracking-app-w5cf5u]
     paths:
       - 'health-tracker/**'
+      - 'health-sync-server/**'
       - 'tests/**'
+      - 'docs/**'
       - '.github/workflows/test.yml'
   pull_request:
     paths:
       - 'health-tracker/**'
+      - 'health-sync-server/**'
       - 'tests/**'
   workflow_dispatch:
 
@@ -48,3 +51,9 @@ jobs:
         env:
           BROWSER: ${{ matrix.browser }}
         run: npm test
+
+      - name: 臨床審閱清單要和程式內容一致
+        if: matrix.browser == 'chromium'
+        run: |
+          node clinical-review.cjs
+          git diff --exit-code ../docs/clinical-review.md || { echo "::error::docs/clinical-review.md 和程式不一致，請執行 cd tests && node clinical-review.cjs 後一起提交"; exit 1; }

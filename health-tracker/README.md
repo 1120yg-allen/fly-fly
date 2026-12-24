@@ -259,7 +259,17 @@ npm install
 npx playwright install chromium
 npm test            # 全部
 npm test bp722      # 只跑檔名含 bp722 的測試
+TEST_TZ=Asia/Bangkok npm test   # 換時區跑，檢查跨午夜的問題
 ```
+
+其他自動化：
+
+| 檔案 | 用途 |
+| --- | --- |
+| `tests/android-e2e.cjs`、`.github/workflows/android-e2e.yml` | 在 Android 14 模擬器安裝偵錯版 App，測試真的通知排程、照顧家人通知、Health Connect、檔案存取、還原點與重新開啟後資料仍在，每一步截圖放在 Actions 的 Artifacts |
+| `tests/specs/carepush.cjs` | 即時通知：用標準實作（http_ece）解開加密內容、驗證同步伺服器的 VAPID 簽章，並對真的伺服器跑完整流程 |
+| `tests/store-screenshots.cjs` | 重新產生 App Store／Google Play 截圖與圖示 |
+| `tests/clinical-review.cjs` | 產生給醫師、藥師、物理治療師的[臨床審閱清單](../docs/clinical-review.md)；CI 會檢查它和程式內容一致 |
 
 ## AI 摘要（選用）
 
