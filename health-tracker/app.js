@@ -1863,6 +1863,9 @@ function renderSettings() {
   renderAiSettings();
 }
 
+/** 試算表公式注入防護：以 = + - @ 或 Tab 開頭的文字（例如個案傳來的名稱）前面加 '，Excel 才不會當成公式執行；數字不受影響 */
+const csvSafe = (v) => (typeof v === 'string' && /^[=+\-@\t\r]/.test(v) && !/^-?\d+(\.\d+)?$/.test(v) ? `'${v}` : v);
+
 function download(filename, content, mime) {
   if (Native.enabled) {
     // App 內無法直接下載檔案：改用系統分享選單（可存到雲端硬碟、檔案、LINE…）
@@ -1967,12 +1970,13 @@ async function renderSnapshots() {
   $('#st-remind-days').value = String(remindDays());
   const notes = {
     ios: '也會在「檔案」App →「我的 iPhone」→「健康紀錄」→「自動備份」存一份備份檔；換手機前，請把最新的備份檔存到你選擇的地方。',
-    android: 'Android 的系統備份（設定 → Google → 備份）會把 App 資料和這些還原點一起備份到 Google 雲端硬碟。',
+    android: 'Android 的系統備份（設定 → Google → 備份）會把 App 資料和這些還原點一起備份到 Google 雲端硬碟；還原點總大小限制在約 12 MB，避免超過系統備份的上限。',
   };
   $('#snap-note').textContent = !AutoBackup.available()
     ? '這個瀏覽器（或無痕模式）無法使用 IndexedDB，不能保留還原點，請定期匯出備份。'
     : `每天第一次打開時保留一份，最多 ${AutoBackup.KEEP_AUTO} 份；匯入、還原或清除全部資料前也會先留一份。誤刪或匯入錯誤時可以從這裡找回。${notes[Native.platform] || '還原點存在這個瀏覽器裡，清除瀏覽器資料或換手機時會一起消失，請另外備份到雲端。'}`;
   const snaps = await AutoBackup.list();
+  $('#btn-snap-clear').classList.toggle('hidden', !snaps.length);
   $('#snap-list').innerHTML = snaps.length ? snaps.map((sn) => `
     <li>
       <div class="body">
@@ -2025,6 +2029,7 @@ async function backupNow() {
 function exportCSV() {
   const keys = [...new Set(Object.values(TYPES).flatMap((t) => t.fields.map((f) => f.key)))];
   const q = (v) => {
+    v = csvSafe(v);
     const s = v == null ? '' : String(v);
     return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
@@ -2172,6 +2177,7 @@ function renderImportPreview(fromNative = false) {
 }
 
 function applyHealthImport() {
+  AutoBackup.take('before-import'); // 匯入可能取代同一天其他來源的紀錄，先留一份還原點
   // 依序處理每個來源，後處理的會和已寫入的其他來源比較
   const res = { added: 0, updated: 0 };
   for (const [i, imp] of pendingImports.entries()) {
@@ -2242,8 +2248,10 @@ async function clearAll() {
   for (const c of COLLECTIONS) db[c] = db[c].map((r) => (r.deleted ? r : tombstone(c, r)));
   ensureProfile();
   persist();
+  // 手機裡的自動備份檔也一起刪掉；清除前的資料只留在「自動還原點」，可以在那裡找回或刪除
+  await Native.clearBackupFiles().catch(() => {});
   renderView();
-  toast(snap ? '已清除全部資料（清除前的資料保留在「自動還原點」）' : '已清除全部資料');
+  toast(snap ? '已清除全部資料。清除前的資料暫時保留在「自動還原點」，不需要時可以在那裡刪除' : '已清除全部資料');
 }
 
 /* ---------- 初始化 ---------- */
@@ -2453,6 +2461,12 @@ async function init() {
   });
   $('#btn-export-csv').addEventListener('click', exportCSV);
   $('#snap-list').addEventListener('click', onSnapshotAction);
+  $('#btn-snap-clear').addEventListener('click', async () => {
+    if (!confirm('刪除全部還原點？刪除後就無法從還原點找回資料（目前的紀錄不受影響）。')) return;
+    await AutoBackup.removeAll();
+    renderSnapshots();
+    toast('已刪除全部還原點');
+  });
   $('#home-care').addEventListener('click', onCareAction);
   $('#btn-rh-caseload').addEventListener('click', () => showView('rh-caseload'));
   $('#nhi-file').addEventListener('change', (e) => { onHealthBankFile(e.target.files[0]); e.target.value = ''; });
@@ -2495,6 +2509,12 @@ async function init() {
   // 從通知點「已服用」開啟 App 時
   const params = new URLSearchParams(location.search);
   const initialView = { '#meds': 'meds', '#advice': 'advice', '#labs': 'labs', '#rehab': 'rehab', '#bp722': 'bp722' }[location.hash] || 'home';
+  // 從家人的通知開啟（?pid=）：切換到那位成員
+  if (params.get('pid') && getById('profiles', params.get('pid'))) {
+    local.currentProfileId = params.get('pid');
+    persistLocal();
+    history.replaceState(null, '', location.pathname + location.hash);
+  }
   showView(initialView);
   // 治療師的計畫或個案的回報連結（資料在 # 後面）：讀取後從網址列移除
   const openRehabHash = () => {

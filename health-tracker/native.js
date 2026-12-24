@@ -105,13 +105,13 @@ const Native = (() => {
   }
 
   /**
-   * 自動備份檔：iOS 寫到「文件」資料夾（「檔案」App →「我的 iPhone」→「健康紀錄」→「自動備份」；不會自動上傳 iCloud）；
-   * Android 寫到 App 資料夾（Android 系統備份會一併備份到 Google 雲端硬碟）。只保留最新的 keep 份。
+   * 自動備份檔（只有 iOS）：寫到「文件」資料夾（「檔案」App →「我的 iPhone」→「健康紀錄」→「自動備份」；不會自動上傳 iCloud）。
+   * Android 的還原點已經在 App 資料裡、會隨系統備份，不另外寫檔（避免系統備份超過 25 MB 而停止）。只保留最新的 keep 份。
    */
+  const BACKUP_DIR = { directory: 'DOCUMENTS', dir: '自動備份' };
   async function saveBackupFile(filename, content, keep = 7) {
-    if (!enabled || !FS) return null;
-    const directory = platform === 'ios' ? 'DOCUMENTS' : 'DATA';
-    const dir = platform === 'ios' ? '自動備份' : 'auto-backup';
+    if (platform !== 'ios' || !FS) return null;
+    const { directory, dir } = BACKUP_DIR;
     const { uri } = await FS.writeFile({ path: `${dir}/${filename}`, data: content, directory, encoding: 'utf8', recursive: true });
     try {
       const { files } = await FS.readdir({ path: dir, directory });
@@ -119,6 +119,23 @@ const Native = (() => {
       for (const n of names.slice(keep)) await FS.deleteFile({ path: `${dir}/${n}`, directory });
     } catch (e) { console.warn('無法整理舊的備份檔', e); }
     return uri;
+  }
+
+  /** 刪除所有自動備份檔（清除全部資料、刪除全部還原點時） */
+  async function clearBackupFiles() {
+    if (!enabled || !FS) return 0;
+    const legacy = { directory: 'DATA', dir: 'auto-backup' }; // 舊版 Android 寫過的位置
+    let n = 0;
+    for (const { directory, dir } of [BACKUP_DIR, legacy]) {
+      try {
+        const { files } = await FS.readdir({ path: dir, directory });
+        for (const f of files) {
+          const name = typeof f === 'string' ? f : f.name;
+          if (/^health-backup-.*\.json$/.test(name)) { await FS.deleteFile({ path: `${dir}/${name}`, directory }); n++; }
+        }
+      } catch { /* 資料夾不存在 */ }
+    }
+    return n;
   }
 
   /** 用系統分享選單分享一段文字（LINE、訊息、Email…） */
@@ -158,5 +175,5 @@ const Native = (() => {
     openStore: () => HC.openStore(),
   } : null;
 
-  return { enabled, platform, init, permission, schedule, notifyNow, shareFile, saveBackupFile, shareText, health };
+  return { enabled, platform, init, permission, schedule, notifyNow, shareFile, saveBackupFile, clearBackupFiles, shareText, health };
 })();

@@ -1,5 +1,5 @@
 // 離線快取：先回應快取，同時在背景更新
-const CACHE = 'health-tracker-v19';
+const CACHE = 'health-tracker-v20';
 const ASSETS = ['./', 'index.html', 'styles.css', 'native.js', 'store.js', 'sync.js', 'meds.js', 'lab-catalog.js', 'labs.js', 'nhi.js', 'ocr.js', 'advice.js', 'config.js', 'line.js', 'integrations.js', 'autobackup.js', 'prefs.js', 'rehab-catalog.js', 'rehab.js', 'rehab-ui.js', 'caseload.js', 'bp722.js', 'visit.js', 'ai.js', 'insights.js', 'care.js', 'app.js', 'manifest.json', 'icon.svg', 'privacy.html', 'support.html', 'doc.css', 'handoff.html'];
 
 self.addEventListener('install', (e) => {
@@ -41,7 +41,8 @@ self.addEventListener('notificationclick', (e) => {
     if (view) {
       // 每月健康回顧
       if (client) { client.postMessage({ type: 'open-view', view, profileId: e.notification.data.profileId }); return client.focus(); }
-      return self.clients.openWindow(new URL(`./#${view}`, self.registration.scope).href);
+      const pid = e.notification.data.profileId;
+      return self.clients.openWindow(new URL(`./${pid ? `?pid=${encodeURIComponent(pid)}` : ''}#${view}`, self.registration.scope).href);
     }
     if (client) {
       client.postMessage(take ? { type: 'take-dose', doseId } : { type: 'open-meds' });

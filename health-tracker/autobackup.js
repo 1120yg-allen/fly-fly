@@ -5,13 +5,15 @@
  * 匯入、還原、清除全部資料之前也會先留一份（最多 KEEP_SAFETY 份）。
  *   - 網頁版：存在 IndexedDB（和資料在同一個資料庫、不同的鍵）
  *   - iPhone App：另外寫一份到 App 的「文件」資料夾，可在「檔案」App 看到（App 不會自動上傳到 iCloud，由使用者自己決定要不要搬到別處）
- *   - Android App：另外寫一份到 App 資料夾，Android 系統備份（Google 雲端硬碟）會一併備份
+ *   - Android App：還原點和資料都在 App 資料夾，Android 系統備份（Google 雲端硬碟）會一併備份；
+ *     系統備份超過 25 MB 會整個停止，所以全部還原點加起來限制在 MAX_TOTAL 以內
  * 還原點只能救回誤刪、匯入錯誤等狀況；手機遺失或清除瀏覽器資料時會一起消失，所以仍要另外備份到雲端。
  */
 const AutoBackup = (() => {
   const KEEP_AUTO = 7;
   const KEEP_SAFETY = 3;
   const MIN_GAP = 20 * 3600e3; // 兩份自動還原點至少間隔 20 小時
+  const MAX_TOTAL = 12e6; // 全部還原點加起來的上限（字元數，約 12 MB）；超過時捨棄較舊的
   const INDEX_KEY = 'snaps';
   const REASONS = {
     auto: '每日自動', 'before-import': '匯入前', 'before-restore': '還原前', 'before-clear': '清除全部前',
@@ -48,13 +50,16 @@ const AutoBackup = (() => {
     const data = { version: 2 };
     for (const c of COLLECTIONS) data[c] = db[c].slice();
     const at = Date.now();
-    const snap = { id: `snap-${at.toString(36)}`, at, reason, fp: fingerprint(data), ...summarize(data) };
+    const snap = { id: `snap-${at.toString(36)}`, at, reason, fp: fingerprint(data), size: JSON.stringify(data).length, ...summarize(data) };
     return serial(async () => { try {
       await idbPut(`snap:${snap.id}`, data);
       const all = [snap, ...(await list()).filter((s) => s.id !== snap.id)];
       const autos = all.filter((s) => s.reason === 'auto');
       const safety = all.filter((s) => s.reason !== 'auto');
-      const keep = new Set([...autos.slice(0, KEEP_AUTO), ...safety.slice(0, KEEP_SAFETY)].map((s) => s.id));
+      const kept = [...autos.slice(0, KEEP_AUTO), ...safety.slice(0, KEEP_SAFETY)].sort((a, b) => b.at - a.at);
+      // 總大小超過上限時，從最舊的開始捨棄（至少保留剛建立的這份）
+      let total = 0;
+      const keep = new Set(kept.filter((s) => (total += s.size || 0) <= MAX_TOTAL || s.id === snap.id).map((s) => s.id));
       await idbPut(INDEX_KEY, all.filter((s) => keep.has(s.id)));
       await Promise.all(all.filter((s) => !keep.has(s.id)).map((s) => withStore('readwrite', (st) => st.delete(`snap:${s.id}`))));
       return snap;
@@ -73,7 +78,7 @@ const AutoBackup = (() => {
     if (lastAuto && Date.now() - lastAuto.at < MIN_GAP) return null;
     if (snaps[0] && snaps[0].fp === fingerprint(db)) return null;
     const snap = await take('auto');
-    if (snap && Native.enabled) {
+    if (snap && Native.platform === 'ios') {
       try {
         await Native.saveBackupFile(`health-backup-${localDay(new Date(snap.at))}.json`, backupPayload(), KEEP_AUTO);
         local.autoBackup = { ...(local.autoBackup || {}), lastFileAt: snap.at };
@@ -113,7 +118,12 @@ const AutoBackup = (() => {
         restored++;
       }
     }
-    if (restored) { ensureProfile(); persist(); }
+    if (restored) {
+      // 清除全部資料後會自動建立一個空白的「我」：找回原本的成員後就不需要它，並切回原本的成員
+      dropUnusedAutoProfiles(); // 只移除沒有任何紀錄的自動成員；原本有資料的成員都保留
+      ensureProfile();
+      persist();
+    }
     return restored;
   }
 
@@ -125,5 +135,15 @@ const AutoBackup = (() => {
     });
   }
 
-  return { REASONS, settings, available, list, take, maybeAuto, restore, remove: removeSnap, KEEP_AUTO };
+  /** 刪除全部還原點（以及 iPhone「檔案」App 裡的自動備份檔） */
+  function removeAll() {
+    return serial(async () => {
+      const all = await list();
+      await idbPut(INDEX_KEY, []);
+      await Promise.all(all.map((s) => withStore('readwrite', (st) => st.delete(`snap:${s.id}`))));
+      await Native.clearBackupFiles().catch(() => {});
+    });
+  }
+
+  return { REASONS, settings, available, list, take, maybeAuto, restore, remove: removeSnap, removeAll, KEEP_AUTO };
 })();

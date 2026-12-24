@@ -86,6 +86,35 @@ module.exports = {
     assert.deepEqual(p.errors, []);
   },
 
+  async '藥物新增之前的時段不算漏吃；網頁通知點下去會開啟那位家人'({ browser, base }) {
+    const p = await newPage(browser, base);
+    const r = await p.evaluate(async () => {
+      upsert('profiles', { id: 'mom', name: '媽媽', avatar: '👵', updatedAt: Date.now() });
+      const past = new Date(Date.now() - 3 * 3600e3);
+      const hhmm = `${String(past.getHours()).padStart(2, '0')}:${String(past.getMinutes()).padStart(2, '0')}`;
+      // 剛剛才新增、時間是 3 小時前的藥
+      upsert('meds', { id: 'mnew', profileId: 'mom', name: '新藥', times: [hhmm], days: [0, 1, 2, 3, 4, 5, 6], active: true, createdAt: new Date().toISOString() });
+      local.care = { watch: ['mom'] };
+      const missed = careAlerts().filter((a) => a.key.startsWith('dose:')).length;
+      // 網頁通知：記錄 showNotification 的內容
+      let opts = null;
+      Object.defineProperty(window, 'Notification', { configurable: true, value: Object.assign(function () {}, { permission: 'granted' }) });
+      Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: { getRegistration: async () => ({ showNotification: (t, o) => { opts = o; } }) } });
+      upsert('entries', { id: 'mbp', profileId: 'mom', type: 'bp', time: toLocalInput(new Date(Date.now() - 60e3)), values: { sys: 190, dia: 118 } });
+      await notifyCare(careAlerts()[0]);
+      return { missed, data: opts?.data };
+    });
+    assert.equal(r.missed, 0);
+    assert.deepEqual(r.data, { view: 'home', profileId: 'mom' });
+    // App 關閉時點通知：用 ?pid= 開啟，切換到那位家人
+    await p.evaluate(() => flushWrites());
+    await p.goto(`${base}?pid=mom#home`);
+    await p.waitForFunction(() => typeof currentView !== 'undefined' && document.querySelector('.view.active'));
+    assert.equal(await p.evaluate(() => local.currentProfileId), 'mom');
+    assert.doesNotMatch(await p.evaluate(() => location.search), /pid/);
+    assert.deepEqual(p.errors, []);
+  },
+
   async '只有一位成員時不顯示照顧設定'({ browser, base }) {
     const p = await newPage(browser, base);
     await p.click('#btn-settings');

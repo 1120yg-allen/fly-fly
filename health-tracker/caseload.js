@@ -46,8 +46,14 @@ function caseSummary(p, today = todayKey()) {
     .filter(({ fb }) => fb && ((fb.pain ?? 0) >= 5 || fb.d[2] > fb.d[0] + fb.d[1]));
   if (hard.length) add('yellow', `運動太難或會痛：${hard.map(({ x }) => x.name).slice(0, 2).join('、')}${hard.length > 2 ? ` 等 ${hard.length} 項` : ''}`, 25);
 
-  const own = ['exlogs', 'rehab', 'entries'].flatMap((c) => live(c).filter((r) => r.profileId === p.id && (c !== 'entries' || r.type === 'pain')));
-  const lastAt = Math.max(p.rehab?.lastReportAt || 0, ...own.map((r) => r.at || r.updatedAt || 0));
+  // 個案最後一次有動作的日子：用紀錄本身的日期（不是匯入或同步的時間），以及最後一次回報的時間
+  const dayStart = (d) => new Date(`${d}T00:00`).getTime();
+  const days = [
+    ...live('exlogs').filter((l) => l.profileId === p.id && l.count > 0).map((l) => dayStart(l.date)),
+    ...painEntries(p.id).map((e) => new Date(e.time).getTime()),
+    ...live('rehab').filter((r) => r.profileId === p.id).map((r) => new Date(r.time).getTime()),
+  ].filter((x) => x <= Date.now());
+  const lastAt = days.reduce((m, x) => Math.max(m, x), p.rehab?.lastReportAt || 0);
   const staleDays = lastAt ? Math.floor((Date.now() - lastAt) / 864e5) : null;
   if (staleDays != null && staleDays >= CASE_STALE_DAYS) add('info', `已 ${staleDays} 天沒有新資料`, 30);
   const nextVisit = p.rehab?.nextVisit || '';
@@ -97,7 +103,7 @@ function renderCaseload() {
 }
 
 function caseloadCSV() {
-  const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const q = (v) => `"${String(csvSafe(v) ?? '').replace(/"/g, '""')}"`;
   const rows = [['個案', '病歷號', '本週完成率', '上週完成率', '本週平均疼痛', '上週平均疼痛', '需要注意', '最後資料', '下次回診']];
   for (const r of caseloadRows()) {
     rows.push([r.p.name, r.p.rehab?.caseId || '', pct(r.rate), pct(r.rate0), r.pain ?? '', r.pain0 ?? '',

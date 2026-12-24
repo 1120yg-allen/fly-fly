@@ -79,6 +79,19 @@ module.exports = {
     assert.deepEqual(p.errors, []);
   },
 
+  async '出生日期、下載日期、最外層的日期不會被當成檢驗日期'({ browser, base }) {
+    const p = await newPage(browser, base);
+    const r = await p.evaluate(() => [
+      parseHealthBank(JSON.stringify({ 姓名: '王', 出生日期: '0650101', 檢驗: [{ 項目: '總膽固醇', 結果: '212' }] })).count,
+      parseHealthBank(JSON.stringify({ 下載日期: '1131201', 檢驗: [{ 項目: '總膽固醇', 結果: '212' }] })).count,
+      parseHealthBank(JSON.stringify({ basic: { id: 'A123456789', d: '0650101', list: [{ 項目: '總膽固醇', 結果: '212' }] } })).count,
+      // 最外層是陣列：每一筆的日期仍會傳給裡面的檢驗
+      parseHealthBank(JSON.stringify([{ date: '1130102', labs: [{ 項目: '總膽固醇', 結果: '212' }] }])).reports.map((x) => x.date),
+    ]);
+    assert.deepEqual(r, [0, 0, 0, ['2024-01-02']]);
+    assert.deepEqual(p.errors, []);
+  },
+
   async '不是健康存摺的檔案時說明原因'({ browser, base }) {
     const p = await newPage(browser, base);
     const file = path.join(os.tmpdir(), `nhi-bad-${Date.now()}.json`);

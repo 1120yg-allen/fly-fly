@@ -26,6 +26,10 @@ function nhiDate(v) {
 const NHI_RANGE = /^\s*[<>≦≧≤≥]?\s*-?\d+(?:\.\d+)?\s*[-~～－]\s*-?\d+(?:\.\d+)?\s*\S*$|^\s*\[.*\]\s*$|參考/;
 const NHI_NUM = /^\s*[<>≦≧≤≥]?=?\s*-?\d+(?:\.\d+)?\s*$/;
 const NHI_PLACE = /(醫院|診所|醫學中心|衛生所|檢驗所|醫事檢驗|聯合門診|健康管理|醫療社團|醫療財團)/;
+// 不是就醫或檢驗日期的欄位（出生日期、檔案下載日期等）
+const NHI_NOT_VISIT_DATE = /出生|生日|birth|下載|列印|產製|查詢|download|print|export/i;
+// 身分證號／居留證號：有這種值的那一層是個人基本資料，裡面的日期（出生日期）不能當成檢驗日期
+const NHI_ID = /^[A-Z][1289]\d{8}$/;
 
 /** 比對一段文字裡的檢驗項目：名稱越長越優先，其次看是不是尿液、糞便的項目（和拍照辨識相同的規則） */
 function nhiMatchItem(text) {
@@ -82,18 +86,20 @@ function parseHealthBank(text) {
     return true;
   };
 
-  const walk = (node, ctx) => {
-    if (Array.isArray(node)) { node.forEach((n) => walk(n, ctx)); return; }
+  const walk = (node, ctx, depth = 0) => {
+    if (Array.isArray(node)) { node.forEach((n) => walk(n, ctx, Math.max(depth, 1))); return; } // 最外層是陣列時，每一筆都是紀錄
     if (!node || typeof node !== 'object') return;
     const entries = Object.entries(node);
     const leaves = entries.filter(([, v]) => v == null || typeof v !== 'object');
-    // 這一層的日期與醫事機構（給這筆與下一層用）
+    // 這一層的日期與醫事機構（給這筆與下一層用）。最外層與個人基本資料的日期不往下傳，避免把出生日期當成檢驗日期
+    const personal = leaves.some(([, v]) => NHI_ID.test(String(v ?? '').trim()));
     let date = null, place = '';
-    for (const [, v] of leaves) {
-      if (!date) date = nhiDate(v);
+    for (const [k, v] of leaves) {
+      if (!date && !personal && !NHI_NOT_VISIT_DATE.test(k)) date = nhiDate(v);
       if (!place && typeof v === 'string' && NHI_PLACE.test(v) && v.length <= 40) place = v.trim();
     }
     const here = { date: date || ctx.date, place: place || ctx.place };
+    const down = depth === 0 ? { date: null, place: '' } : here;
 
     if (here.date && leaves.length) {
       // 1. 欄位名稱就是檢驗項目：{"總膽固醇": "212"}
@@ -124,7 +130,7 @@ function parseHealthBank(text) {
         }
       }
     }
-    for (const [, v] of entries) if (v && typeof v === 'object') walk(v, here);
+    for (const [, v] of entries) if (v && typeof v === 'object') walk(v, down, depth + 1);
   };
   walk(root, { date: null, place: '' });
 

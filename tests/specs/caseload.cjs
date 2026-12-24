@@ -69,6 +69,11 @@ module.exports = {
     const csv = fs.readFileSync(await dl.path(), 'utf8');
     assert.match(csv, /"陳先生","CHEN","29%"/);
     assert.match(csv, /紅旗：請立即就醫/);
+    // 個案名稱以 = 開頭時不會被 Excel 當成公式
+    await p.evaluate(() => { upsert('profiles', { ...getById('profiles', 'lin'), name: '=HYPERLINK("http://x","點我")' }); renderCaseload(); });
+    const [dl2] = await Promise.all([p.waitForEvent('download'), p.click('#btn-cl-csv')]);
+    assert.match(fs.readFileSync(await dl2.path(), 'utf8'), /"'=HYPERLINK\(""http:\/\/x"",""點我""\)"/);
+    await p.evaluate(() => { upsert('profiles', { ...getById('profiles', 'lin'), name: '林小姐' }); renderCaseload(); });
     await p.click('#cl-list > li:nth-child(3) [data-act=open]');
     assert.equal(await p.evaluate(() => [currentView, local.currentProfileId].join()), 'rehab,lin');
     assert.deepEqual(p.errors, []);

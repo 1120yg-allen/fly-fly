@@ -57,7 +57,9 @@ function careAlerts(now = new Date()) {
       const y = new Date(now); y.setDate(y.getDate() - 1);
       const slots = [y, now].flatMap((d) => doseSlots(dateKey(d), pid)).filter((s) => {
         const at = slotDate(s.date, s.time).getTime();
-        return !s.log && at <= t - cfg.missedHours * 3600e3 && at > t - 24 * 3600e3;
+        // 藥物新增之前的時段不算漏吃（例如下午才新增、早上 8 點的藥）
+        const created = Date.parse(s.med.createdAt) || 0;
+        return !s.log && at >= created && at <= t - cfg.missedHours * 3600e3 && at > t - 24 * 3600e3;
       });
       for (const s of slots) {
         const hours = Math.floor((t - slotDate(s.date, s.time).getTime()) / 3600e3);
@@ -119,7 +121,8 @@ async function notifyCare(a) {
   if (Native.enabled) return Native.notifyNow(`care:${a.key}`, title, a.detail, { view: a.view, profileId: a.pid });
   if (notificationsSupported() && Notification.permission === 'granted') {
     const reg = 'serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration() : null;
-    const options = { body: a.detail, tag: `care:${a.key}`, icon: 'icon.svg', badge: 'icon.svg' };
+    // data：點通知時打開那位家人的頁面（sw.js 的 notificationclick 會讀取）
+    const options = { body: a.detail, tag: `care:${a.key}`, icon: 'icon.svg', badge: 'icon.svg', data: { view: a.view, profileId: a.pid } };
     if (reg) await reg.showNotification(title, options); else new Notification(title, options);
   }
 }
