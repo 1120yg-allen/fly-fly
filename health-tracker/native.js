@@ -116,7 +116,8 @@ const Native = (() => {
   async function notifyNow(key, title, body, extra = {}) {
     if (!enabled || !LN || (await permission(false)) !== 'granted') return false;
     await LN.schedule({
-      notifications: [{ id: hashId(key), title, body, schedule: { at: new Date(Date.now() + 1000), allowWhileIdle: true }, isExactNotification: false, smallIcon: 'ic_stat_health', iconColor: '#0f766e', extra: { care: true, ...extra } }],
+      // 不帶 schedule：立刻顯示（排在 1 秒後的話，沒有「鬧鐘與提醒」權限時可能被系統延後好幾分鐘）
+      notifications: [{ id: hashId(key), title, body, isExactNotification: false, smallIcon: 'ic_stat_health', iconColor: '#0f766e', extra: { care: true, ...extra } }],
     });
     return true;
   }
