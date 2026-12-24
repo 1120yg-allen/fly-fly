@@ -105,7 +105,7 @@ const Native = (() => {
   }
 
   /**
-   * 自動備份檔：iOS 寫到「文件」資料夾（「檔案」App →「我的 iPhone」→「健康紀錄」→「自動備份」，iCloud 備份手機時會一起備份）；
+   * 自動備份檔：iOS 寫到「文件」資料夾（「檔案」App →「我的 iPhone」→「健康紀錄」→「自動備份」；不會自動上傳 iCloud）；
    * Android 寫到 App 資料夾（Android 系統備份會一併備份到 Google 雲端硬碟）。只保留最新的 keep 份。
    */
   async function saveBackupFile(filename, content, keep = 7) {

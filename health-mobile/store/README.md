@@ -1,6 +1,8 @@
 # App Store 上架資料
 
-這裡整理了送審時在 App Store Connect 要填的內容，可以直接複製貼上。截圖在 [`screenshots/`](screenshots/)（1320 × 2868，iPhone 6.9 吋，共 8 張；App Store 最多可上傳 10 張），[`preview/`](preview/) 是合併的預覽圖。
+這裡整理了送審時在 App Store Connect 要填的內容，可以直接複製貼上。截圖在 [`screenshots/`](screenshots/)（1320 × 2868，iPhone 6.9 吋，共 10 張，正好是 App Store 的上限），[`preview/`](preview/) 是合併的預覽圖。Google Play 的上架資料見 [google-play.md](google-play.md)。
+
+截圖用示範資料自動產生，App 改版後可以重新產生：`cd tests && node store-screenshots.cjs ios && node store-screenshots.cjs preview`。
 
 ## 基本資料
 
@@ -36,29 +38,39 @@
 【服藥提醒】
 ・設定藥物與服用時間，時間到以通知提醒
 ・在通知上直接按「已服用」
-・查看每天的服藥狀況
+・止痛藥等「需要時才吃」的藥：記錄每次服用，超過一天上限或間隔太近會先提醒
+・剩餘藥量與慢性處方箋領藥提醒
 
 【檢驗報告】
 ・拍下健檢或抽血報告，自動辨識數值（在手機上辨識，照片不會上傳）
 ・對照參考值，標示偏高或偏低的項目
 ・點一下項目即可查看臨床意義
 
-【每月健康回顧】
+【每月健康回顧與數據發現】
 ・依你的紀錄整理飲食、睡眠、運動方面的一般性建議
 ・建議內容參考台灣國民健康署與美國公開健康指引，並附上來源
+・比較你自己的紀錄，例如「睡不到 6 小時的早上血壓比較高」（只在手機上計算）
+
+【722 居家量血壓與門診報告】
+・依台灣高血壓學會建議的 722 原則引導量測
+・一鍵產生門診報告，回診時給醫師看
 
 【復健與物理治療】
 ・記錄治療師開的居家運動，每天打卡並提醒
 ・疼痛分數、關節角度、肌力與功能測試，追蹤進步
 ・紅旗警訊與黃旗因素的安全檢查清單
 ・產生一頁報告，回診時給治療師看
+・物理治療師可以用個案總覽查看每位個案的完成率、疼痛變化與警訊
 
-【多人使用】
+【照顧家人】
 ・可建立多位家庭成員，分開記錄
+・在照顧者的手機上提醒：家人漏藥、量到明顯異常的血壓或血糖、好幾天沒有紀錄
+・一鍵傳訊息關心家人
 
 【隱私】
 ・不需要註冊帳號，沒有廣告與追蹤
 ・資料只保存在你的手機上
+・每天自動保留還原點，誤刪或匯入錯誤時可以找回
 ・可匯出備份檔，換手機時還原
 
 【重要聲明】
@@ -68,7 +80,7 @@
 ## 關鍵字（最多 100 字元，以半形逗號分隔）
 
 ```
-血壓,血糖,體重,服藥提醒,吃藥,檢驗報告,健檢,健康日記,睡眠,運動,飲水,家人,慢性病,紀錄
+血壓,血糖,體重,服藥提醒,吃藥,檢驗報告,健檢,健康日記,睡眠,運動,飲水,家人,照顧,復健,慢性病,紀錄
 ```
 
 ## App 隱私（App Privacy 問卷）
@@ -92,13 +104,13 @@ HealthKit usage:
 - To test: tap the gear icon (top right) → section "匯入 Apple 與 Google 健康資料" → button "從 Apple 健康讀取". The system permission sheet appears; after approval a preview is shown and the user confirms the import.
 - Imported data is stored only on the device, is not sent to any server, is not used for advertising, and is not stored in iCloud.
 
-Data storage: all data is stored locally on the device. The app has no backend. "匯出備份檔" creates a file and hands it to the iOS share sheet; the user chooses where to save it.
+Data storage: all data is stored locally on the device. The app has no backend. "匯出備份檔" creates a file and hands it to the iOS share sheet; the user chooses where to save it. The app also keeps up to 7 daily restore-point files in its own Documents folder (UIFileSharingEnabled / LSSupportsOpeningDocumentsInPlace), so users can see them in the Files app under "On My iPhone"; the app never uploads them to iCloud or any server.
 
 Optional sync: Settings contains an optional, off-by-default end-to-end encrypted sync that requires the user to enter the address of their own self-hosted server. No server is provided by the developer and the feature is not needed for review.
 
 Medical disclaimer: the app is not a medical device and does not diagnose or treat. Reference ranges and lifestyle guidance are general educational information with cited sources (Taiwan Health Promotion Administration and US public guidelines), and a disclaimer is shown in Settings → 關於, on the lab screens and on the advice screen.
 
-Notifications are local only (medication reminders scheduled on device).
+Notifications are local only (medication reminders scheduled on device; optional caregiver alerts computed on device for family members the user chose to watch).
 The lab-report photo feature performs OCR on-device; photos are not uploaded.
 ```
 
@@ -119,7 +131,7 @@ The lab-report photo feature performs OCR on-device; photos are not uploaded.
 
 ## 送審前檢查
 
-- [ ] 用 TestFlight 在真的 iPhone 上測試：新增紀錄、服藥通知、拍照辨識、從 Apple 健康讀取、匯出與還原備份
+- [ ] 用 TestFlight 在真的 iPhone 上測試：新增紀錄、服藥通知、拍照辨識、從 Apple 健康讀取、照顧家人提醒、「檔案」App 裡的自動備份、匯出與還原備份
 - [ ] App Store Connect 的 App 隱私、年齡分級、類別、價格都已填寫
 - [ ] 上傳 `screenshots/` 的截圖（6.9 吋；其他尺寸 Apple 會自動縮放）
 - [ ] 貼上描述、關鍵字、審核備註

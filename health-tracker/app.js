@@ -1966,7 +1966,7 @@ async function renderSnapshots() {
   $('#st-autobackup').disabled = !AutoBackup.available();
   $('#st-remind-days').value = String(remindDays());
   const notes = {
-    ios: '也會在「檔案」App →「我的 iPhone」→「健康紀錄」→「自動備份」存一份備份檔，iCloud 備份手機時會一起備份。',
+    ios: '也會在「檔案」App →「我的 iPhone」→「健康紀錄」→「自動備份」存一份備份檔；換手機前，請把最新的備份檔存到你選擇的地方。',
     android: 'Android 的系統備份（設定 → Google → 備份）會把 App 資料和這些還原點一起備份到 Google 雲端硬碟。',
   };
   $('#snap-note').textContent = !AutoBackup.available()
@@ -2261,6 +2261,7 @@ async function init() {
       // App Store 規範：健康資料不可存放在 iCloud，iPhone 版一律改稱「匯出備份檔」，由使用者自行決定存放位置
       for (const el of document.querySelectorAll('[data-ios]')) el.textContent = el.dataset.ios;
     }
+    if (Native.platform === 'android') $('#hi-section').textContent = '匯入健康資料';
     Native.init({
       onTake: (id) => takeFromNotification(id),
       onOpen: openViewFor,

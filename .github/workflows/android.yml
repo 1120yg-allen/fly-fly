@@ -77,6 +77,24 @@ jobs:
           name: health-tracker-apk
           path: health-mobile/health-tracker-*.apk
 
+      # Google Play 只接受 .aab，而且要用你自己的上傳金鑰簽章：只有設定了私人金鑰的 Secrets 才產生
+      - name: 編譯 Google Play 上架檔（.aab）
+        if: env.ANDROID_KEYSTORE_FILE != ''
+        working-directory: health-mobile/android
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          ./gradlew bundleRelease --no-daemon --stacktrace
+          cp app/build/outputs/bundle/release/app-release.aab "../health-tracker-${{ github.run_number }}.aab"
+
+      - uses: actions/upload-artifact@v4
+        if: env.ANDROID_KEYSTORE_FILE != ''
+        with:
+          name: health-tracker-aab
+          path: health-mobile/health-tracker-*.aab
+
       - name: 發佈到 Releases（手機可以直接下載）
         env:
           GH_TOKEN: ${{ github.token }}
