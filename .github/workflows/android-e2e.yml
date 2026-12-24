@@ -50,7 +50,9 @@ jobs:
 
       - name: 安裝測試工具
         working-directory: tests
-        run: npm ci
+        run: |
+          npm ci
+          npx playwright install android
 
       - name: 開啟硬體加速（KVM）
         run: |

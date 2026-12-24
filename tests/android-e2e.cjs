@@ -18,7 +18,6 @@ const { loadPlaywright } = require('./lib.cjs');
 const PKG = 'com.flyfly.healthtracker';
 const APK = process.argv[2];
 const OUT = process.env.E2E_OUT || path.join(__dirname, 'android-e2e-out');
-const PORT = 9333;
 fs.mkdirSync(OUT, { recursive: true });
 
 const adb = (...args) => execFileSync('adb', args, { encoding: 'utf8', maxBuffer: 64 << 20 });
@@ -31,47 +30,18 @@ async function shot(name) {
   fs.writeFileSync(file, execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 64 << 20 }));
 }
 
-/** 等 App 的 WebView 開好偵錯連線，轉到本機的 PORT */
-async function forwardWebView() {
-  for (let i = 0; i < 90; i++) {
-    const pid = adb('shell', 'pidof', PKG).trim();
-    if (pid && adb('shell', 'cat', '/proc/net/unix').includes(`webview_devtools_remote_${pid}`)) {
-      adb('forward', `tcp:${PORT}`, `localabstract:webview_devtools_remote_${pid}`);
-      return pid;
-    }
-    await sleep(1000);
-  }
-  throw new Error('App 的 WebView 沒有開啟偵錯連線（需要偵錯版 APK）');
-}
-
-async function launch(chromium) {
+/** 開啟 App，用 Playwright 的 Android 功能接上 App 內的 WebView（偵錯版 APK 才會開放 WebView 偵錯） */
+let device;
+async function launch() {
   adb('shell', 'am', 'start', '-W', '-n', `${PKG}/.MainActivity`);
-  await forwardWebView();
-  // Android WebView 沒有 /json/version 的瀏覽器端點，直接連 /devtools/browser 這個 WebSocket
-  let browser, lastErr;
-  for (let i = 0; i < 30 && !browser; i++) {
-    for (const ep of [`ws://127.0.0.1:${PORT}/devtools/browser`, `http://127.0.0.1:${PORT}`]) {
-      try { browser = await chromium.connectOverCDP(ep, { timeout: 15e3 }); break; } catch (e) { lastErr = e; }
-    }
-    if (!browser) await sleep(1000);
-  }
-  if (!browser) {
-    let info = '';
-    try { info = execFileSync('curl', ['-s', `http://127.0.0.1:${PORT}/json/version`], { encoding: 'utf8' }); } catch { /* 忽略 */ }
-    throw new Error(`無法連上 WebView：${lastErr?.message?.split('\n')[0]}｜/json/version：${info.slice(0, 300)}`);
-  }
-  let page;
-  for (let i = 0; i < 30 && !page; i++) {
-    page = browser.contexts().flatMap((c) => c.pages()).find((pg) => /localhost/.test(pg.url()));
-    if (!page) await sleep(1000);
-  }
-  if (!page) throw new Error('找不到 App 的頁面');
+  const webview = await device.webView({ pkg: PKG }, { timeout: 90e3 });
+  const page = await webview.page();
   page.errors = [];
   page.on('pageerror', (e) => page.errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error') page.errors.push(`console: ${m.text()}`); });
   await page.waitForFunction(() => typeof currentView !== 'undefined' && document.querySelector('.view.active'), null, { timeout: 60e3 });
   await sleep(1500);
-  return { browser, page };
+  return { webview, page };
 }
 
 async function check(name, fn) {
@@ -86,7 +56,9 @@ async function check(name, fn) {
 }
 
 (async () => {
-  const { chromium } = loadPlaywright();
+  const android = loadPlaywright()._android;
+  [device] = await android.devices();
+  if (!device) throw new Error('找不到 Android 裝置（adb devices）');
   const sdk = Number(adb('shell', 'getprop', 'ro.build.version.sdk').trim());
   console.log(`裝置：Android API ${sdk}，${adb('shell', 'getprop', 'ro.product.model').trim()}`);
   if (APK) {
@@ -96,7 +68,7 @@ async function check(name, fn) {
   if (sdk >= 33) { try { adb('shell', 'pm', 'grant', PKG, 'android.permission.POST_NOTIFICATIONS'); } catch { /* 已給予 */ } }
   adb('logcat', '-c');
 
-  let { browser, page } = await launch(chromium);
+  let { page } = await launch();
 
   await check('App 開啟，第一次使用顯示歡迎畫面', async () => {
     await page.waitForSelector('#btn-ob-done', { timeout: 15e3 });
@@ -184,10 +156,9 @@ async function check(name, fn) {
 
   await check('關掉 App 再打開，資料仍在', async () => {
     await page.evaluate(() => flushWrites());
-    await browser.close().catch(() => {});
     adb('shell', 'am', 'force-stop', PKG);
-    await sleep(1500);
-    ({ browser, page } = await launch(chromium));
+    await sleep(2000);
+    ({ page } = await launch());
     const n = await page.evaluate(() => ({ bp: mine('entries').filter((e) => e.type === 'bp').length, meds: mine('meds').length, onboarded: prefs().onboarded }));
     await shot('after-restart');
     assert.deepEqual(n, { bp: 1, meds: 1, onboarded: true });
@@ -209,7 +180,7 @@ async function check(name, fn) {
 
   fs.writeFileSync(path.join(OUT, 'logcat.txt'), adb('logcat', '-d', '-v', 'time', 'Capacitor:V', 'Capacitor/Console:V', 'AndroidRuntime:E', '*:S'));
   fs.writeFileSync(path.join(OUT, 'results.json'), JSON.stringify(results, null, 2));
-  await browser.close().catch(() => {});
+  await device.close().catch(() => {});
   const failed = results.filter((r) => !r.ok);
   console.log(failed.length ? `\n${failed.length} 項失敗` : '\n全部通過');
   process.exit(failed.length ? 1 : 0);
