@@ -57,12 +57,22 @@ const fillAt = (page, sel, index, value) => page.$$eval(sel, (els, [i, v]) => {
   el.dispatchEvent(new Event('input', { bubbles: true }));
   el.dispatchEvent(new Event('change', { bubbles: true }));
 }, [index, value]);
+const PKG_RE = new RegExp(PKG.replace(/\./g, '\\.'));
+async function foreground() {
+  for (let i = 0; i < 5; i++) {
+    if (PKG_RE.test(focusWindow())) return true;
+    adb('shell', 'am', 'start', '-n', `${PKG}/.MainActivity`);
+    await sleep(1500);
+  }
+  return PKG_RE.test(focusWindow());
+}
 const focusWindow = () => (adb('shell', 'dumpsys', 'window').match(/mCurrentFocus=[^\n]*/) || ['?'])[0].trim();
 
-async function check(name, fn) {
+async function check(name, fn, ms = 60e3) {
   log(`開始：${name}`);
   try {
-    const detail = await fn();
+    let timer;
+    const detail = await Promise.race([fn(), new Promise((_, rej) => { timer = setTimeout(() => rej(new Error(`超過 ${ms / 1000} 秒`)), ms); })]).finally(() => clearTimeout(timer));
     results.push({ name, ok: true, detail: detail ?? '' });
     console.log(`✓ ${name}${detail ? `：${detail}` : ''}`);
   } catch (e) {
@@ -101,6 +111,7 @@ async function check(name, fn) {
     page = await webview.page();
     page.errors = [];
   };
+  log(`App 在前景：${await foreground()}`);
   log(`診斷：${JSON.stringify(await page.evaluate(() => new Promise((r) => {
     const info = { visible: document.visibilityState, w: innerWidth, h: innerHeight, raf: false };
     requestAnimationFrame(() => { info.raf = true; r(info); });
@@ -130,6 +141,22 @@ async function check(name, fn) {
     await page.evaluate(() => showView('home'));
     await sleep(500);
     await shot('home');
+  });
+
+  await check('通知外掛診斷', async () => {
+    await ensurePage();
+    await foreground();
+    const r = await page.evaluate(async () => {
+      const LN = Capacitor.Plugins.LocalNotifications;
+      const out = {};
+      const limit = (p) => Promise.race([p, new Promise((_, j) => setTimeout(() => j(new Error('8 秒沒有回應')), 8000))]);
+      try { out.perm = (await limit(LN.checkPermissions())).display; } catch (e) { out.permErr = e.message; }
+      try { out.exact = (await limit(LN.checkExactNotificationSetting())).exact_alarm; } catch (e) { out.exactErr = e.message; }
+      try { await limit(LN.schedule({ notifications: [{ id: 4242, title: 'e2e', body: '診斷', schedule: { at: new Date(Date.now() + 600e3), allowWhileIdle: true } }] })); out.schedule = 'ok'; } catch (e) { out.scheduleErr = e.message; }
+      try { out.pending = (await limit(LN.getPending())).notifications.length; } catch (e) { out.pendingErr = e.message; }
+      return out;
+    });
+    return JSON.stringify(r);
   });
 
   await check('系統通知：服藥提醒排進 Android 的通知排程', async () => {
