@@ -2359,6 +2359,15 @@ async function init() {
   $('#btn-add-med').addEventListener('click', () => openMedForm(null));
   $('#m-prn').addEventListener('change', togglePrnFields);
   for (const name of MED_SUGGESTIONS) $('#med-suggest').appendChild(new Option(name));
+  // 打字時從食藥署藥品資料找建議（第一次才下載）
+  let drugQuery = 0;
+  $('#m-name').addEventListener('input', async (e) => {
+    const q = e.target.value;
+    const n = ++drugQuery;
+    const list = q.trim().length >= 2 ? await suggestDrugs(q) : MED_SUGGESTIONS.map((v) => ({ value: v, label: '' }));
+    if (n !== drugQuery) return; // 已經有更新的輸入
+    $('#med-suggest').replaceChildren(...list.map((o) => new Option(o.label, o.value)));
+  });
   $('#btn-cancel-med').addEventListener('click', closeMedForm);
   $('#btn-add-time').addEventListener('click', () => addTimeInput('20:00'));
   $('#med-form').addEventListener('submit', onSubmitMed);

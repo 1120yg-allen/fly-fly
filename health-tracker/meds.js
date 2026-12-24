@@ -258,3 +258,32 @@ const MED_SUGGESTIONS = [
   'Zolpidem（助眠）', 'Alprazolam（抗焦慮）', 'Cetirizine（抗過敏）', 'Loratadine（抗過敏）',
   '維生素 D', '鈣片', '魚油', '葉酸', '鐵劑', 'B 群',
 ];
+
+/* ---------- 藥名建議：食藥署「未註銷藥品許可證」公開資料 ----------
+ * drug-names.json 由 tests/drug-names.cjs 從食藥署開放資料產生：{ source, date, items: [[中文品名, 英文品名, 主成分, 劑型], …] }。
+ * 第一次在藥名欄位打字時才下載（之後離線也能用）；沒有這個檔案時只用上面的常見名稱。
+ */
+let drugNames = null;
+function loadDrugNames() {
+  drugNames ||= fetch('drug-names.json').then((r) => (r.ok ? r.json() : null)).then((d) => d?.items || []).catch(() => []);
+  return drugNames;
+}
+
+/** 依輸入的文字找藥名（中文品名、英文品名或主成分都可以），回傳 [{ value, label }]，最多 limit 筆 */
+async function suggestDrugs(q, limit = 20) {
+  const s = q.trim().toLowerCase();
+  if (s.length < 2) return [];
+  const items = await loadDrugNames();
+  const out = [];
+  const seen = new Set();
+  const push = (value, label) => { if (!seen.has(value)) { seen.add(value); out.push({ value, label }); } };
+  for (const name of MED_SUGGESTIONS) if (name.toLowerCase().includes(s)) push(name, '常見名稱');
+  // 開頭符合的排前面
+  const hits = items.filter(([zh, en, ing]) => zh.toLowerCase().includes(s) || en.toLowerCase().includes(s) || ing.toLowerCase().includes(s));
+  hits.sort((a, b) => Number(!(a[0].toLowerCase().startsWith(s) || a[1].toLowerCase().startsWith(s))) - Number(!(b[0].toLowerCase().startsWith(s) || b[1].toLowerCase().startsWith(s))));
+  for (const [zh, en, ing, form] of hits) {
+    if (out.length >= limit) break;
+    push(zh, [en, ing, form].filter(Boolean).join('・'));
+  }
+  return out.slice(0, limit);
+}

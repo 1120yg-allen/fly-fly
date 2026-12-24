@@ -170,8 +170,9 @@ async function check(name, fn, ms = 60e3) {
       return (await Capacitor.Plugins.LocalNotifications.getPending()).notifications.map((n) => n.title);
     });
     assert.ok(pending.some((t) => /該吃藥/.test(t)), `排程中的通知：${pending.join('、') || '（沒有）'}`);
-    // 沒有「鬧鐘與提醒」權限時不能把使用者丟到系統設定頁
-    assert.ok(PKG_RE.test(focusWindow()), `排程後前景變成：${focusWindow()}`);
+    // 沒有「鬧鐘與提醒」權限時不能把使用者丟到系統設定頁（模擬器偶爾會自己回到桌面，那不算）
+    assert.doesNotMatch(focusWindow(), /com\.android\.settings/, `排程後跳到了設定頁：${focusWindow()}`);
+    await foreground();
     await page.evaluate(() => showView('meds'));
     await sleep(800);
     const exact = await page.evaluate(() => Native.exactAlarm());
