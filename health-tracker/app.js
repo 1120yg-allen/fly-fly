@@ -786,11 +786,13 @@ function renderNotifyBanner() {
   if (!hasMeds) return;
   if (Native.enabled) {
     // 手機 App：系統通知會預先排程，App 關閉也會提醒
-    Native.permission(false).then((perm) => {
+    Promise.all([Native.permission(false), Native.exactAlarm()]).then(([perm, exact]) => {
       btn.classList.toggle('hidden', perm === 'granted');
-      text.textContent = perm === 'granted'
-        ? '🔔 已開啟系統通知：到了服藥時間會提醒，App 關閉或手機重新開機後也會提醒（可直接在通知上按「已服用」）。'
-        : '開啟通知後，到了服藥時間手機會提醒，App 關閉也會提醒。';
+      const needExact = perm === 'granted' && exact !== 'granted';
+      $('#btn-exact').classList.toggle('hidden', !needExact);
+      text.textContent = perm !== 'granted' ? '開啟通知後，到了服藥時間手機會提醒，App 關閉也會提醒。'
+        : needExact ? '🔔 已開啟通知，但 Android 沒有允許「鬧鐘與提醒」，服藥提醒可能會晚幾分鐘。按「讓提醒更準時」，在設定頁打開「允許設定鬧鐘和提醒」。'
+          : '🔔 已開啟系統通知：到了服藥時間會提醒，App 關閉或手機重新開機後也會提醒（可直接在通知上按「已服用」）。';
     });
     return;
   }
@@ -2368,6 +2370,12 @@ async function init() {
       return renderNotifyBanner();
     }
     requestNotificationPermission().then(renderNotifyBanner);
+  });
+  $('#btn-exact').addEventListener('click', async () => {
+    const r = await Native.openExactAlarmSettings();
+    scheduleNativeReminders(0);
+    renderNotifyBanner();
+    if (r === 'granted') toast('已開啟準時提醒');
   });
   $('#btn-ics').addEventListener('click', exportICS);
 

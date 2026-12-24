@@ -152,7 +152,6 @@ async function check(name, fn, ms = 60e3) {
       const limit = (p) => Promise.race([p, new Promise((_, j) => setTimeout(() => j(new Error('8 秒沒有回應')), 8000))]);
       try { out.perm = (await limit(LN.checkPermissions())).display; } catch (e) { out.permErr = e.message; }
       try { out.exact = (await limit(LN.checkExactNotificationSetting())).exact_alarm; } catch (e) { out.exactErr = e.message; }
-      try { await limit(LN.schedule({ notifications: [{ id: 4242, title: 'e2e', body: '診斷', schedule: { at: new Date(Date.now() + 600e3), allowWhileIdle: true } }] })); out.schedule = 'ok'; } catch (e) { out.scheduleErr = e.message; }
       try { out.pending = (await limit(LN.getPending())).notifications.length; } catch (e) { out.pendingErr = e.message; }
       return out;
     });
@@ -171,10 +170,15 @@ async function check(name, fn, ms = 60e3) {
       return (await Capacitor.Plugins.LocalNotifications.getPending()).notifications.map((n) => n.title);
     });
     assert.ok(pending.some((t) => /該吃藥/.test(t)), `排程中的通知：${pending.join('、') || '（沒有）'}`);
+    // 沒有「鬧鐘與提醒」權限時不能把使用者丟到系統設定頁
+    assert.ok(PKG_RE.test(focusWindow()), `排程後前景變成：${focusWindow()}`);
     await page.evaluate(() => showView('meds'));
-    await sleep(500);
+    await sleep(800);
+    const exact = await page.evaluate(() => Native.exactAlarm());
+    const banner = await page.textContent('#notify-text');
+    if (exact !== 'granted') assert.match(banner, /可能會晚幾分鐘/);
     await shot('meds');
-    return `${pending.length} 則已排程`;
+    return `${pending.length} 則已排程，鬧鐘與提醒：${exact}`;
   });
 
   await check('照顧家人：立即通知', async () => {

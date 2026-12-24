@@ -3,6 +3,26 @@
 const { assert, newPage, text } = require('../lib.cjs');
 
 module.exports = {
+  async 'Android 沒有「鬧鐘與提醒」權限時：改排不精準的提醒、不跳到設定頁，使用者按按鈕才開啟'({ browser, base }) {
+    const p = await newPage(browser, base, { native: 'android' });
+    await p.evaluate(() => { window.__exact = 'denied'; });
+    await p.evaluate(() => {
+      upsert('meds', { id: 'm1', profileId: local.currentProfileId, name: '降血壓藥', dose: '1 顆', times: ['08:00', '20:00'], days: [0, 1, 2, 3, 4, 5, 6], active: true });
+      scheduleNativeReminders(0);
+    });
+    await p.waitForFunction(() => window.__pending.length > 0);
+    assert.ok(await p.evaluate(() => window.__pending.every((n) => n.isExactNotification === false)));
+    assert.equal(await p.evaluate(() => window.__exactOpened || 0), 0, '不能自動跳到設定頁');
+    await p.click('.tabbar [data-view=meds]');
+    await p.waitForSelector('#btn-exact:not(.hidden)');
+    assert.match(await text(p, '#notify-text'), /可能會晚幾分鐘/);
+    await p.click('#btn-exact');
+    await p.waitForFunction(() => window.__exactOpened === 1 && window.__pending.length && window.__pending.every((n) => n.isExactNotification === true));
+    await p.waitForSelector('#btn-exact.hidden', { state: 'attached' });
+    assert.match(await text(p, '#notify-text'), /已開啟系統通知/);
+    assert.deepEqual(p.errors, []);
+  },
+
   async 'Android：服藥、居家運動、722、慢箋與回診都排進系統通知'({ browser, base }) {
     const p = await newPage(browser, base, { native: 'android' });
     await p.evaluate(() => {

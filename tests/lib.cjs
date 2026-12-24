@@ -59,6 +59,9 @@ function mockCapacitor(platform) {
         getPending: () => Promise.resolve({ notifications: window.__pending.slice() }),
         cancel: ({ notifications }) => { window.__pending = window.__pending.filter((n) => !notifications.some((x) => x.id === n.id)); return ok(); },
         schedule: ({ notifications }) => { window.__pending.push(...notifications); return ok(); },
+        // Android 12+ 的「鬧鐘與提醒」權限：window.__exact（預設 granted）
+        checkExactNotificationSetting: () => Promise.resolve({ exact_alarm: window.__exact || 'granted' }),
+        changeExactNotificationSetting: () => { window.__exactOpened = (window.__exactOpened || 0) + 1; window.__exact = 'granted'; return Promise.resolve({ exact_alarm: 'granted' }); },
       },
       Filesystem: {
         // 寫入的檔案記在 window.__files（key：目錄/路徑）

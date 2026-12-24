@@ -53,6 +53,21 @@ const Native = (() => {
     }
   }
 
+  /**
+   * Android 12 以上的「鬧鐘與提醒」（精確鬧鐘）權限：'granted' | 'denied'。
+   * Android 14 新安裝的 App 預設沒有這個權限；通知外掛在沒有權限時排「準時」的通知，會直接跳到系統設定頁並停在那裡，
+   * 所以沒有權限時改排「不精準」的通知（可能延遲幾分鐘），並在服藥頁讓使用者自己決定要不要開啟。
+   */
+  async function exactAlarm() {
+    if (platform !== 'android' || !LN?.checkExactNotificationSetting) return 'granted';
+    try { return (await LN.checkExactNotificationSetting()).exact_alarm === 'granted' ? 'granted' : 'denied'; } catch { return 'granted'; }
+  }
+  /** 打開「鬧鐘與提醒」設定（只在使用者按下按鈕時呼叫） */
+  async function openExactAlarmSettings() {
+    if (!LN?.changeExactNotificationSetting) return exactAlarm();
+    try { return (await LN.changeExactNotificationSetting()).exact_alarm === 'granted' ? 'granted' : 'denied'; } catch { return exactAlarm(); }
+  }
+
   let lastSignature = '';
   /**
    * 重新排程所有提醒。items：[{ key, at: Date, title, body, action?, extra? }]
@@ -60,7 +75,8 @@ const Native = (() => {
    */
   async function schedule(items) {
     if (!enabled || !LN || (await permission(false)) !== 'granted') return false;
-    const signature = JSON.stringify(items.map((i) => [i.key, +i.at, i.title, i.body]));
+    const exact = (await exactAlarm()) === 'granted';
+    const signature = JSON.stringify([exact, ...items.map((i) => [i.key, +i.at, i.title, i.body])]);
     if (signature === lastSignature) return true;
     const pending = (await LN.getPending()).notifications || [];
     const ours = pending.filter((n) => n.extra?.app === 'health-tracker');
@@ -72,6 +88,7 @@ const Native = (() => {
           title: i.title,
           body: i.body,
           schedule: { at: i.at, allowWhileIdle: true },
+          isExactNotification: exact,
           actionTypeId: i.action,
           smallIcon: 'ic_stat_health',
           iconColor: '#0f766e',
@@ -99,7 +116,7 @@ const Native = (() => {
   async function notifyNow(key, title, body, extra = {}) {
     if (!enabled || !LN || (await permission(false)) !== 'granted') return false;
     await LN.schedule({
-      notifications: [{ id: hashId(key), title, body, schedule: { at: new Date(Date.now() + 1000), allowWhileIdle: true }, smallIcon: 'ic_stat_health', iconColor: '#0f766e', extra: { care: true, ...extra } }],
+      notifications: [{ id: hashId(key), title, body, schedule: { at: new Date(Date.now() + 1000), allowWhileIdle: true }, isExactNotification: false, smallIcon: 'ic_stat_health', iconColor: '#0f766e', extra: { care: true, ...extra } }],
     });
     return true;
   }
@@ -175,5 +192,5 @@ const Native = (() => {
     openStore: () => HC.openStore(),
   } : null;
 
-  return { enabled, platform, init, permission, schedule, notifyNow, shareFile, saveBackupFile, clearBackupFiles, shareText, health };
+  return { enabled, platform, init, permission, exactAlarm, openExactAlarmSettings, schedule, notifyNow, shareFile, saveBackupFile, clearBackupFiles, shareText, health };
 })();
