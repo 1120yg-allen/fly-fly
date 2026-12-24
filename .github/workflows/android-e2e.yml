@@ -50,9 +50,7 @@ jobs:
 
       - name: 安裝測試工具
         working-directory: tests
-        run: |
-          npm ci
-          npx playwright install android
+        run: npm ci
 
       - name: 開啟硬體加速（KVM）
         run: |
@@ -71,7 +69,7 @@ jobs:
           profile: pixel_6
           disable-animations: true
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: node tests/android-e2e.cjs health-mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          script: timeout 900 node tests/android-e2e.cjs health-mobile/android/app/build/outputs/apk/debug/app-debug.apk
 
       - uses: actions/upload-artifact@v4
         if: always()

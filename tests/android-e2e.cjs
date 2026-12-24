@@ -32,9 +32,14 @@ async function shot(name) {
 
 /** 開啟 App，用 Playwright 的 Android 功能接上 App 內的 WebView（偵錯版 APK 才會開放 WebView 偵錯） */
 let device;
+const t0 = Date.now();
+const log = (msg) => console.log(`[${Math.round((Date.now() - t0) / 1000)}s] ${msg}`);
 async function launch() {
+  log('啟動 App');
   adb('shell', 'am', 'start', '-W', '-n', `${PKG}/.MainActivity`);
+  log('等待 WebView');
   const webview = await device.webView({ pkg: PKG }, { timeout: 90e3 });
+  log('已接上 WebView');
   const page = await webview.page();
   page.errors = [];
   page.on('pageerror', (e) => page.errors.push(e.message));
@@ -45,6 +50,7 @@ async function launch() {
 }
 
 async function check(name, fn) {
+  log(`開始：${name}`);
   try {
     const detail = await fn();
     results.push({ name, ok: true, detail: detail ?? '' });
@@ -57,12 +63,15 @@ async function check(name, fn) {
 
 (async () => {
   const android = loadPlaywright()._android;
-  [device] = await android.devices();
+  // 只需要接上 WebView，不安裝 Playwright 的 UI 操作驅動程式（在新版模擬器上可能卡住）
+  [device] = await android.devices({ omitDriverInstall: true });
   if (!device) throw new Error('找不到 Android 裝置（adb devices）');
+  log(`已連上裝置 ${device.serial()}`);
   const sdk = Number(adb('shell', 'getprop', 'ro.build.version.sdk').trim());
   console.log(`裝置：Android API ${sdk}，${adb('shell', 'getprop', 'ro.product.model').trim()}`);
   if (APK) {
     try { adb('uninstall', PKG); } catch { /* 沒有安裝過 */ }
+    log('安裝 APK');
     adb('install', '-r', '-g', APK); // -g：先給予執行期權限（含通知）
   }
   if (sdk >= 33) { try { adb('shell', 'pm', 'grant', PKG, 'android.permission.POST_NOTIFICATIONS'); } catch { /* 已給予 */ } }

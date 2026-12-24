@@ -14,6 +14,11 @@
  *   DATA_DIR    資料存放資料夾（預設 ./data）
  *   STATIC_DIR  App 網頁資料夾（預設 ../health-tracker；設為空字串則不提供網頁）
  *   MAX_BYTES   單一保險箱大小上限（預設 10 MB）
+ *   PUSH_SUBJECT  即時通知（Web Push）的聯絡網址或 mailto:（預設為專案網址）
+ *
+ * 即時通知（照顧家人，選用）：手機把「已經加密好的通知內容」和預定時間交給伺服器，時間到由伺服器轉送給
+ * 照顧者手機的推播服務（Google、Apple、Mozilla、Microsoft）。內容用照顧者瀏覽器的金鑰加密（RFC 8291），
+ * 伺服器與推播服務都看不到；伺服器只負責在時間到時送出，並用 VAPID 金鑰（存在 DATA_DIR/vapid.json）簽章。
  */
 const http = require('http');
 const fs = require('fs');
@@ -54,6 +59,7 @@ setInterval(() => {
 }, FAIL_WINDOW).unref();
 
 const sha256 = (s) => crypto.createHash('sha256').update(s).digest('hex');
+const b64url = (buf) => Buffer.from(buf).toString('base64url');
 const vaultPath = (id) => path.join(DATA_DIR, `${id}.json`);
 
 function readVault(id) {
@@ -149,11 +155,132 @@ async function handleVault(req, res, id) {
   if (req.method === 'DELETE') {
     if (!vault) return send(res, 404, { error: 'not found' });
     fs.unlinkSync(vaultPath(id));
+    try { fs.unlinkSync(pushPath(id)); } catch { /* 沒有預定的通知 */ }
     return send(res, 204, null);
   }
 
   return send(res, 405, { error: 'method not allowed' }, { Allow: 'GET, PUT, DELETE' });
 }
+
+/* ---------- 即時通知（Web Push 轉送） ---------- */
+const PUSH_SUBJECT = process.env.PUSH_SUBJECT || 'https://github.com/1120yg-allen/fly-fly';
+// 只轉送到已知的推播服務，避免被拿來對任意網址發送請求（測試時可用 PUSH_ALLOW_HOSTS 加入本機）
+const PUSH_HOSTS = [/^fcm\.googleapis\.com$/, /^android\.googleapis\.com$/, /(^|\.)push\.apple\.com$/, /(^|\.)push\.services\.mozilla\.com$/, /(^|\.)notify\.windows\.com$/];
+const PUSH_EXTRA = (process.env.PUSH_ALLOW_HOSTS || '').split(',').map((h) => h.trim()).filter(Boolean);
+const PUSH_MAX_JOBS = 500, PUSH_MAX_BODY = 4096, PUSH_SENT_TTL = 3 * 864e5;
+
+function vapidKeys() {
+  const file = path.join(DATA_DIR, 'vapid.json');
+  try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { /* 第一次啟動：建立金鑰 */ }
+  const { privateKey, publicKey } = crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' });
+  const keys = { privateKey: privateKey.export({ type: 'pkcs8', format: 'pem' }), publicKey: b64url(publicKey.export({ type: 'spki', format: 'der' }).subarray(-65)) };
+  fs.writeFileSync(file, JSON.stringify(keys), { mode: 0o600 });
+  return keys;
+}
+const VAPID = vapidKeys();
+
+function allowedEndpoint(endpoint) {
+  try {
+    const u = new URL(endpoint);
+    if (PUSH_EXTRA.includes(u.host)) return true;
+    return u.protocol === 'https:' && PUSH_HOSTS.some((re) => re.test(u.hostname));
+  } catch { return false; }
+}
+
+/** VAPID 簽章（RFC 8292）：ES256 JWT，aud 是推播服務的來源 */
+function vapidHeader(endpoint) {
+  const aud = new URL(endpoint).origin;
+  const head = b64url(JSON.stringify({ typ: 'JWT', alg: 'ES256' }));
+  const claims = b64url(JSON.stringify({ aud, exp: Math.floor(Date.now() / 1000) + 12 * 3600, sub: PUSH_SUBJECT }));
+  const sig = crypto.sign('sha256', Buffer.from(`${head}.${claims}`), { key: VAPID.privateKey, dsaEncoding: 'ieee-p1363' });
+  return `vapid t=${head}.${claims}.${b64url(sig)}, k=${VAPID.publicKey}`;
+}
+
+async function deliver(job) {
+  try {
+    const res = await fetch(job.endpoint, {
+      method: 'POST',
+      headers: { Authorization: vapidHeader(job.endpoint), TTL: String(job.ttl || 86400), Urgency: job.urgency || 'high', 'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream' },
+      body: Buffer.from(job.body, 'base64url'),
+    });
+    return res.status;
+  } catch { return 0; }
+}
+
+const pushPath = (id) => path.join(DATA_DIR, `${id}.push.json`);
+function readPush(id) {
+  try { return JSON.parse(fs.readFileSync(pushPath(id), 'utf8')); } catch { return { jobs: [], sent: {} }; }
+}
+function writePush(id, data) {
+  const tmp = `${pushPath(id)}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(data), { mode: 0o600 });
+  fs.renameSync(tmp, pushPath(id));
+}
+
+function cleanJobs(list) {
+  if (!Array.isArray(list)) return null;
+  const out = [];
+  for (const j of list.slice(0, PUSH_MAX_JOBS)) {
+    if (!j || typeof j.id !== 'string' || !/^[\w:.@#~-]{1,200}$/.test(j.id)) return null;
+    if (typeof j.endpoint !== 'string' || !allowedEndpoint(j.endpoint)) return null;
+    if (typeof j.body !== 'string' || !/^[\w-]+$/.test(j.body) || j.body.length > PUSH_MAX_BODY * 1.4) return null;
+    out.push({ id: j.id, endpoint: j.endpoint, body: j.body, at: Number(j.at) || Date.now(), ttl: Math.min(Number(j.ttl) || 86400, 4 * 86400), urgency: j.urgency === 'normal' ? 'normal' : 'high' });
+  }
+  return out;
+}
+
+/**
+ * PUT  /api/push/:id      以整份清單取代這個同步帳號的預定通知（各裝置算出同一份，誰最後同步就以誰為準）
+ * POST /api/push/:id/now  立即送出（同一個 id 3 天內只送一次）
+ * GET  /api/push/key      伺服器的 VAPID 公鑰（不需權杖）
+ */
+async function handlePush(req, res, id, now) {
+  const ip = req.socket.remoteAddress;
+  if (tooManyFailures(ip)) return send(res, 429, { error: 'too many attempts' });
+  const m = TOKEN_RE.exec(req.headers.authorization || '');
+  const vault = readVault(id);
+  if (!m || !vault || !authorized(vault, m[1])) { recordFailure(ip); return send(res, 401, { error: 'unauthorized' }); }
+  if (!(now ? req.method === 'POST' : req.method === 'PUT')) return send(res, 405, { error: 'method not allowed' });
+  let body;
+  try { body = JSON.parse(await readBody(req)); } catch { return send(res, 400, { error: 'invalid json' }); }
+  const jobs = cleanJobs(body.jobs);
+  if (!jobs) return send(res, 400, { error: 'invalid jobs' });
+  const data = readPush(id);
+  const t = Date.now();
+  data.sent = Object.fromEntries(Object.entries(data.sent || {}).filter(([, at]) => t - at < PUSH_SENT_TTL));
+  if (now) {
+    const results = {};
+    for (const j of jobs) {
+      if (data.sent[j.id]) { results[j.id] = 'duplicate'; continue; }
+      results[j.id] = await deliver(j);
+      data.sent[j.id] = t;
+    }
+    writePush(id, data);
+    return send(res, 200, { results });
+  }
+  data.jobs = jobs.filter((j) => !data.sent[j.id]);
+  writePush(id, data);
+  return send(res, 200, { scheduled: data.jobs.length });
+}
+
+/** 每 30 秒送出到期的通知 */
+async function pushTick() {
+  let files;
+  try { files = fs.readdirSync(DATA_DIR).filter((f) => f.endsWith('.push.json')); } catch { return; }
+  for (const f of files) {
+    const id = f.slice(0, -'.push.json'.length);
+    const data = readPush(id);
+    const due = data.jobs.filter((j) => j.at <= Date.now());
+    if (!due.length) continue;
+    for (const j of due) {
+      if (!data.sent[j.id]) await deliver(j);
+      data.sent[j.id] = Date.now();
+    }
+    data.jobs = data.jobs.filter((j) => !data.sent[j.id]);
+    writePush(id, data);
+  }
+}
+setInterval(pushTick, Number(process.env.PUSH_TICK_MS) || 30e3).unref();
 
 function serveStatic(req, res, pathname) {
   if (!STATIC_DIR || (req.method !== 'GET' && req.method !== 'HEAD')) return send(res, 404, { error: 'not found' });
@@ -178,7 +305,7 @@ function serveStatic(req, res, pathname) {
 const server = http.createServer(async (req, res) => {
   // 允許 App 放在其他網域（例如 GitHub Pages）時跨網域同步；驗證靠 Bearer 權杖，不使用 cookie
   res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, PUT, DELETE, OPTIONS');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, PUT, POST, DELETE, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, If-Match');
   res.setHeader('Access-Control-Max-Age', '86400');
   if (req.method === 'OPTIONS') return send(res, 204, null);
@@ -187,7 +314,13 @@ const server = http.createServer(async (req, res) => {
   try { pathname = new URL(req.url, 'http://localhost').pathname; } catch { return send(res, 400, { error: 'bad url' }); }
 
   try {
-    if (pathname === '/api/health') return send(res, 200, { ok: true });
+    if (pathname === '/api/health') return send(res, 200, { ok: true, push: true });
+    if (pathname === '/api/push/key') return send(res, 200, { publicKey: VAPID.publicKey });
+    const pm = /^\/api\/push\/([^/]+)(\/now)?$/.exec(pathname);
+    if (pm) {
+      if (!ID_RE.test(pm[1])) return send(res, 400, { error: 'invalid id' });
+      return await handlePush(req, res, pm[1], !!pm[2]);
+    }
     const m = /^\/api\/vault\/([^/]+)$/.exec(pathname);
     if (m) {
       if (!ID_RE.test(m[1])) return send(res, 400, { error: 'invalid id' });
