@@ -29,15 +29,15 @@ module.exports = {
     });
     await p.click('#btn-settings');
     await p.locator('#snap-section').scrollIntoViewIfNeeded();
-    assert.match(await text(p, '#snap-list'), /每日自動.*5 筆紀錄 · 1 種藥/s);
+    await p.waitForFunction(() => /每日自動.*5 筆紀錄 · 1 種藥/s.test($('#snap-list').textContent));
     await p.click('#snap-list [data-act=restore]');
     await p.waitForFunction(() => /已找回 2 筆資料/.test($('#toast').textContent));
     const state = await p.evaluate(() => ({
       w0: getById('entries', 'w0')?.values.kg, w1: getById('entries', 'w1')?.values.kg, n: !!getById('entries', 'new1'),
     }));
     assert.deepEqual(state, { w0: 70, w1: 71, n: true });
-    // 找回前先保留了一份目前的資料
-    assert.match(await text(p, '#snap-list'), /還原前/);
+    // 找回前先保留了一份目前的資料（清單是非同步重新整理的，等它更新）
+    await p.waitForFunction(() => /還原前/.test($('#snap-list').textContent));
     assert.deepEqual(p.errors, []);
   },
 
@@ -49,7 +49,7 @@ module.exports = {
     await p.waitForFunction(() => /清除前的資料保留在「自動還原點」/.test($('#toast').textContent));
     assert.equal(await p.evaluate(() => live('entries').length), 0);
     await p.waitForFunction(() => /清除全部前/.test($('#snap-list').textContent));
-    await p.click('#snap-list li:first-child [data-act=restore]');
+    await p.locator('#snap-list li', { hasText: '清除全部前' }).locator('[data-act=restore]').click();
     await p.waitForFunction(() => /已找回/.test($('#toast').textContent));
     assert.equal(await p.evaluate(() => live('entries').length), 5);
     assert.equal(await p.evaluate(() => live('meds').length), 1);
