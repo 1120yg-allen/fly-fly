@@ -1,0 +1,96 @@
+'use strict';
+/* 匯入健保署「健康存摺」JSON／XML：不依賴欄位代號，依值辨認日期、項目、數值 */
+const fs = require('fs');
+const path = require('path');
+const os = require('os');
+const { assert, newPage, text } = require('../lib.cjs');
+
+// 欄位用代號、一筆紀錄一個項目（民國日期、項目名稱含英文縮寫、單位與參考值在數值後面）
+const CODED = {
+  myhealthbank: {
+    bdata: { 'b1.1': 'A123456789', 'b1.2': '王大明', 'b1.3': '0470315', 'b1.4': '1131201' },
+    r7: [
+      { 'r7.1': '1', 'r7.2': '1130515', 'r7.3': '臺大醫院', 'r7.4': '09005C', 'r7.5': '飯前血糖(Glucose AC)', 'r7.6': '126', 'r7.7': 'mg/dL', 'r7.8': '70-100' },
+      { 'r7.1': '2', 'r7.2': '1130515', 'r7.3': '臺大醫院', 'r7.4': '09006C', 'r7.5': '醣化血色素(HbA1c)', 'r7.6': '6.8', 'r7.7': '%', 'r7.8': '4.0-5.6' },
+      { 'r7.1': '3', 'r7.2': '1130515', 'r7.3': '臺大醫院', 'r7.4': '06013C', 'r7.5': '尿蛋白', 'r7.6': '陰性', 'r7.7': '', 'r7.8': '陰性' },
+      { 'r7.1': '4', 'r7.2': '1121108', 'r7.3': '大安診所', 'r7.4': '09001C', 'r7.5': '總膽固醇', 'r7.6': '212', 'r7.7': 'mg/dL', 'r7.8': '<200' },
+      { 'r7.1': '5', 'r7.2': '1121108', 'r7.3': '大安診所', 'r7.4': '99999C', 'r7.5': '某個未收錄的項目', 'r7.6': '3.3', 'r7.7': 'U', 'r7.8': '' },
+    ],
+  },
+};
+
+// 另一種結構：就醫紀錄裡包著檢驗陣列（檢驗本身沒有日期），以及欄位名稱就是項目的健檢結果
+const NESTED = {
+  visits: [
+    { date: '2024/03/02', hospital: '馬偕紀念醫院', labs: [{ name: '肌酸酐 Creatinine', result: '1.1', unit: 'mg/dL', ref: '0.7~1.3' }, { name: '尿酸', result: '7.9', unit: 'mg/dL' }] },
+  ],
+  adultCheck: [{ 檢查日期: '112-09-20', 院所: '健康聯合診所', 收縮壓: '138', 舒張壓: '88', 總膽固醇: '205' }],
+};
+
+const XML = `<?xml version="1.0" encoding="UTF-8"?>
+<myhealthbank><r7><r7.1>1</r7.1><r7.2>1100105</r7.2><r7.3>國泰醫院</r7.3><r7.5>低密度脂蛋白膽固醇(LDL-C)</r7.5><r7.6>160</r7.6><r7.7>mg/dL</r7.7></r7>
+<r7><r7.1>2</r7.1><r7.2>1100105</r7.2><r7.3>國泰醫院</r7.3><r7.5>白血球(WBC)</r7.5><r7.6>6.1</r7.6><r7.7>10^3/uL</r7.7></r7></myhealthbank>`;
+
+module.exports = {
+  async '代號欄位的 JSON：民國日期、同一天合併、跳過參考值與未收錄項目，重複匯入只更新'({ browser, base }) {
+    const p = await newPage(browser, base);
+    const r = await p.evaluate((d) => parseHealthBank(JSON.stringify(d)), CODED);
+    assert.deepEqual(r.reports.map((x) => [x.date, x.place, x.values]), [
+      ['2024-05-15', '臺大醫院', { GLU_AC: 126, HBA1C: 6.8, U_PRO: '陰性 (-)' }],
+      ['2023-11-08', '大安診所', { TCHO: 212 }],
+    ]);
+    assert.equal(r.count, 4);
+    assert.equal(r.unknown, 1);
+
+    // 透過畫面匯入
+    const file = path.join(os.tmpdir(), `nhi-${Date.now()}.json`);
+    fs.writeFileSync(file, JSON.stringify(CODED));
+    await p.click('.tabbar [data-view=labs]');
+    await p.setInputFiles('#nhi-file', file);
+    await p.waitForSelector('#btn-nhi-import');
+    assert.match(await text(p, '#sheet-title'), /找到 2 份檢驗、4 個數值/);
+    assert.match(await text(p, '#sheet-body'), /臺大醫院/);
+    assert.doesNotMatch(await text(p, '#sheet-body'), /A123456789|王大明/);
+    await p.click('#btn-nhi-import');
+    await p.waitForFunction(() => /新增 2 份、更新 0 份/.test($('#toast').textContent));
+    const labs = await p.evaluate(() => mine('entries').filter((e) => e.type === 'lab').map((e) => [e.time, e.note, e.source]).sort());
+    assert.deepEqual(labs, [['2023-11-08T08:00', '健康存摺：大安診所', 'nhi'], ['2024-05-15T08:00', '健康存摺：臺大醫院', 'nhi']]);
+    // 個資（身分證、姓名、出生日期）不會存進 App
+    assert.doesNotMatch(await p.evaluate(() => JSON.stringify(db)), /A123456789|0470315/);
+    // 再匯入一次：只更新
+    await p.setInputFiles('#nhi-file', file);
+    await p.click('#btn-nhi-import');
+    await p.waitForFunction(() => /新增 0 份、更新 2 份/.test($('#toast').textContent));
+    assert.equal(await p.evaluate(() => mine('entries').filter((e) => e.type === 'lab').length), 2);
+    // 匯入前自動留了還原點
+    assert.ok((await p.evaluate(() => AutoBackup.list())).some((s) => s.reason === 'before-import'));
+    assert.deepEqual(p.errors, []);
+  },
+
+  async '另一種結構（巢狀就醫紀錄、欄位名稱就是項目）與 XML 也能讀'({ browser, base }) {
+    const p = await newPage(browser, base);
+    const r = await p.evaluate((d) => parseHealthBank(JSON.stringify(d)), NESTED);
+    assert.deepEqual(r.reports.map((x) => [x.date, x.place, x.values]), [
+      ['2024-03-02', '馬偕紀念醫院', { CRE: 1.1, UA: 7.9 }],
+      ['2023-09-20', '健康聯合診所', { SBP: 138, DBP: 88, TCHO: 205 }],
+    ]);
+    const x = await p.evaluate((s) => parseHealthBank(s), XML);
+    assert.deepEqual(x.reports.map((r2) => [r2.date, r2.place, r2.values]), [['2021-01-05', '國泰醫院', { LDL: 160, WBC: 6.1 }]]);
+    assert.deepEqual(p.errors, []);
+  },
+
+  async '不是健康存摺的檔案時說明原因'({ browser, base }) {
+    const p = await newPage(browser, base);
+    const file = path.join(os.tmpdir(), `nhi-bad-${Date.now()}.json`);
+    fs.writeFileSync(file, JSON.stringify({ hello: 'world', list: [1, 2, 3] }));
+    await p.click('.tabbar [data-view=labs]');
+    await p.setInputFiles('#nhi-file', file);
+    await p.waitForFunction(() => $('#info-sheet').open);
+    assert.match(await text(p, '#sheet-title'), /沒有找到檢驗結果/);
+    fs.writeFileSync(file, 'not json');
+    await p.evaluate(() => $('#info-sheet').close());
+    await p.setInputFiles('#nhi-file', file);
+    await p.waitForFunction(() => /不是健康存摺的 JSON 或 XML 檔案/.test($('#toast').textContent));
+    assert.deepEqual(p.errors, []);
+  },
+};

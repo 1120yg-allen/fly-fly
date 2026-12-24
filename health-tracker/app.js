@@ -2455,6 +2455,7 @@ async function init() {
   $('#snap-list').addEventListener('click', onSnapshotAction);
   $('#home-care').addEventListener('click', onCareAction);
   $('#btn-rh-caseload').addEventListener('click', () => showView('rh-caseload'));
+  $('#nhi-file').addEventListener('change', (e) => { onHealthBankFile(e.target.files[0]); e.target.value = ''; });
   $('#cl-list').addEventListener('click', onCaseloadAction);
   $('#btn-cl-csv').addEventListener('click', () => {
     const name = `caseload-${dayKey(new Date())}.csv`;

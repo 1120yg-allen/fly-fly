@@ -450,7 +450,18 @@
           <label class="btn file-btn" for="lab-photo">選擇照片</label>
           <input type="file" id="lab-photo" accept="image/*" multiple hidden>
           <button type="button" id="btn-lab-manual" class="btn">手動輸入</button>
+          <label class="btn file-btn" for="nhi-file">匯入健康存摺</label>
+          <input type="file" id="nhi-file" accept=".json,.xml,application/json,application/xml,text/xml" hidden>
         </div>
+        <details class="howto">
+          <summary>怎麼從健康存摺下載檢驗結果？</summary>
+          <ol class="small">
+            <li>登入健保署「健康存摺」網站（健保卡、自然人憑證或行動電話認證）。</li>
+            <li>到「下載服務」，選「JSON 下載」或「XML 下載」，勾選「檢驗（查）結果」與「成人預防保健」後下載。</li>
+            <li>回到這裡按「匯入健康存摺」，選剛下載的檔案。檔案只在這台裝置上讀取，不會上傳。</li>
+          </ol>
+          <p class="muted small">在公用電腦下載後，記得刪除檔案。健康存摺的資料不是完整的就醫紀錄，也不是即時資料。</p>
+        </details>
         <div id="ocr-progress" class="ocr-progress" hidden>
           <div class="ocr-bar"><span id="ocr-bar-fill"></span></div>
           <p id="ocr-text" class="muted small"></p>
@@ -861,6 +872,7 @@
   <script src="meds.js"></script>
   <script src="lab-catalog.js"></script>
   <script src="labs.js"></script>
+  <script src="nhi.js"></script>
   <script src="ocr.js"></script>
   <script src="advice.js"></script>
   <script src="config.js"></script>

@@ -529,3 +529,8 @@ details > summary { min-height: 32px; padding-top: 6px; padding-bottom: 6px; }
 .case-issues li.red { color: var(--danger); font-weight: 600; }
 .case-issues li.info { color: var(--muted); }
 .case-ok { margin: 6px 0 4px; }
+
+/* 匯入健康存摺 */
+.nhi-list { list-style: none; margin: 8px 0; padding: 0; max-height: 50vh; overflow: auto; }
+.nhi-list li { padding: 8px 0; border-bottom: 1px solid var(--border); }
+.nhi-list li:last-child { border-bottom: 0; }
