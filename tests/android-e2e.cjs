@@ -47,11 +47,19 @@ async function forwardWebView() {
 async function launch(chromium) {
   adb('shell', 'am', 'start', '-W', '-n', `${PKG}/.MainActivity`);
   await forwardWebView();
-  let browser;
+  // Android WebView 沒有 /json/version 的瀏覽器端點，直接連 /devtools/browser 這個 WebSocket
+  let browser, lastErr;
   for (let i = 0; i < 30 && !browser; i++) {
-    try { browser = await chromium.connectOverCDP(`http://127.0.0.1:${PORT}`); } catch { await sleep(1000); }
+    for (const ep of [`ws://127.0.0.1:${PORT}/devtools/browser`, `http://127.0.0.1:${PORT}`]) {
+      try { browser = await chromium.connectOverCDP(ep, { timeout: 15e3 }); break; } catch (e) { lastErr = e; }
+    }
+    if (!browser) await sleep(1000);
   }
-  if (!browser) throw new Error('無法連上 WebView');
+  if (!browser) {
+    let info = '';
+    try { info = execFileSync('curl', ['-s', `http://127.0.0.1:${PORT}/json/version`], { encoding: 'utf8' }); } catch { /* 忽略 */ }
+    throw new Error(`無法連上 WebView：${lastErr?.message?.split('\n')[0]}｜/json/version：${info.slice(0, 300)}`);
+  }
   let page;
   for (let i = 0; i < 30 && !page; i++) {
     page = browser.contexts().flatMap((c) => c.pages()).find((pg) => /localhost/.test(pg.url()));
