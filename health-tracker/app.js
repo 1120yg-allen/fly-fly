@@ -2404,7 +2404,8 @@ async function init() {
   // Apple／Google
   $('#hi-file').addEventListener('change', (e) => { onHealthFiles(e.target.files); e.target.value = ''; });
   $('#btn-hk').addEventListener('click', onNativeHealthRead);
-  $('#btn-feedback').href = window.HEALTH_TRACKER_CONFIG?.feedbackUrl || 'https://github.com/1120yg-allen/fly-fly/issues';
+  $('#btn-feedback').addEventListener('click', openFeedback);
+  $('#app-version').textContent = `版本 ${self.APP_VERSION}`;
   $('#btn-share-app').addEventListener('click', async () => {
     try {
       if (await Line.share() === 'copied') toast('已複製介紹與連結，可以貼給朋友');

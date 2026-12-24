@@ -41,7 +41,8 @@ module.exports = {
     await p.click('#home-care .care-alert:first-of-type [data-act=ok]');
     assert.doesNotMatch(await text(p, '#home-care'), /186\/112/);
     // 記錄已服用後，漏藥提醒消失
-    await p.evaluate(() => { for (const s of doseSlots(dateKey(new Date()), 'mom')) logDose(s, 'taken'); renderHomeCare(); });
+    // 3 小時前的時段在午夜後會落在昨天：昨天和今天的都記錄
+    await p.evaluate(() => { for (const d of [addDays(dateKey(new Date()), -1), dateKey(new Date())]) for (const s of doseSlots(d, 'mom')) logDose(s, 'taken'); renderHomeCare(); });
     assert.ok(await p.isHidden('#home-care'));
     assert.deepEqual(p.errors, []);
   },

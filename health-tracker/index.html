@@ -838,8 +838,9 @@
         </div>
         <div class="form-actions wrap">
           <button type="button" id="btn-share-app" class="btn">分享給朋友</button>
-          <a class="btn primary" id="btn-feedback" target="_blank" rel="noopener">意見回饋</a>
+          <button type="button" class="btn primary" id="btn-feedback">意見回饋</button>
         </div>
+        <p class="muted small" id="app-version"></p>
       </div>
     </section>
   </main>
@@ -867,6 +868,8 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
+  <script src="version.js"></script>
+  <script src="feedback.js"></script>
   <script src="native.js"></script>
   <script src="store.js"></script>
   <script src="sync.js"></script>

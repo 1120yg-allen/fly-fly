@@ -534,3 +534,7 @@ details > summary { min-height: 32px; padding-top: 6px; padding-bottom: 6px; }
 .nhi-list { list-style: none; margin: 8px 0; padding: 0; max-height: 50vh; overflow: auto; }
 .nhi-list li { padding: 8px 0; border-bottom: 1px solid var(--border); }
 .nhi-list li:last-child { border-bottom: 0; }
+
+/* 意見回饋 */
+.fb-preview { white-space: pre-wrap; overflow-wrap: anywhere; font-size: .8rem; background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 8px; margin: 6px 0 0; }
+#fb-kinds { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
