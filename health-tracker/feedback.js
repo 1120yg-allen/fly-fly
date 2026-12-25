@@ -74,6 +74,23 @@ const Feedback = (() => {
 const FEEDBACK_KINDS = [['bug', '🐞 遇到問題'], ['idea', '💡 建議'], ['other', '💬 其他']];
 const FEEDBACK_REPO = 'https://github.com/1120yg-allen/fly-fly/issues/new';
 
+/**
+ * GitHub「新增問題」網址：網址太長（約 8 KB 以上）GitHub 會回錯誤，中文每個字編碼後是 9 個字元，
+ * 所以超過上限時只放開頭，並加註「已截斷」。回傳 { url, cut }
+ */
+const FEEDBACK_URL_MAX = 7000;
+function githubIssueUrl(title, body) {
+  const make = (b) => `${FEEDBACK_REPO}?title=${encodeURIComponent(title)}&body=${encodeURIComponent(b)}`;
+  if (make(body).length <= FEEDBACK_URL_MAX) return { url: make(body), cut: false };
+  const note = '\n\n…（內容太長已截斷：完整內容已複製，請貼在這裡）';
+  let lo = 0, hi = body.length;
+  while (lo < hi) { // 找出放得下的最長開頭
+    const mid = Math.ceil((lo + hi) / 2);
+    if (make(body.slice(0, mid) + note).length <= FEEDBACK_URL_MAX) lo = mid; else hi = mid - 1;
+  }
+  return { url: make(body.slice(0, lo) + note), cut: true };
+}
+
 function feedbackText() {
   const kind = FEEDBACK_KINDS.find(([k]) => k === document.querySelector('#fb-kinds [aria-pressed="true"]')?.dataset.kind)?.[1] || '';
   const body = $('#fb-text').value.trim();
@@ -113,9 +130,15 @@ function openFeedback() {
       toast('已複製回饋內容，可以貼到表單裡');
       window.open(formUrl, '_blank', 'noopener');
     });
-    $('#btn-fb-github').addEventListener('click', () => {
+    $('#btn-fb-github').addEventListener('click', async () => {
       const title = ($('#fb-text').value.trim().split('\n')[0] || '意見回饋').slice(0, 60);
-      const url = `${FEEDBACK_REPO}?title=${encodeURIComponent(title)}&body=${encodeURIComponent(feedbackText())}`;
+      const full = feedbackText();
+      const { url, cut } = githubIssueUrl(title, full);
+      if (cut) {
+        // 網址太長 GitHub 會拒絕：完整內容先複製，網址裡只放開頭
+        await navigator.clipboard?.writeText(full).catch(() => {});
+        toast('內容較長，已複製完整內容；請在 GitHub 頁面貼上（取代被截斷的部分）');
+      }
       window.open(url, '_blank', 'noopener');
     });
   });

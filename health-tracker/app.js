@@ -946,6 +946,8 @@ function onSubmitMed(ev) {
     prnGap: prn ? Number($('#m-prn-gap').value) || null : null,
     perDose: Number($('#m-per').value) || null,
     ...stockFields, rx,
+    // 服藥時間是哪個時區的「幾點」：照顧家人的即時通知用（在別的時區同步的裝置也能算對時間）；沿用第一次設定時的時區
+    tz: existing?.tz || deviceTimeZone(),
   });
   toast(existing ? '已更新藥物' : '已新增藥物');
   closeMedForm();

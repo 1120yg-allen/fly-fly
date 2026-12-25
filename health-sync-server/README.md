@@ -25,6 +25,7 @@ node server.js
 | `STATIC_DIR` | `../health-tracker` | App 網頁位置；設為空字串則只提供 API |
 | `MAX_BYTES` | `10485760` | 單一保險箱大小上限 |
 | `PUSH_SUBJECT` | 專案網址 | 即時通知（Web Push）VAPID 的聯絡網址或 `mailto:` |
+| `TRUST_PROXY` | （不設定） | 放在反向代理後面（Tailscale Funnel、Caddy、Nginx）時設為 `1`：密碼錯誤次數改依真正的連線來源計算，否則一台裝置輸錯太多次，所有人都會被暫停 10 分鐘。直接對外時不要設定 |
 
 ## 部署到網路上（讓手機使用）
 
@@ -35,7 +36,7 @@ node server.js
 適合家人自己用。電腦要一直開著（或用不關機的迷你電腦、NAS）。
 
 1. 在電腦上安裝 [Node.js 22](https://nodejs.org/) 與 [Tailscale](https://tailscale.com/download)，登入 Tailscale
-2. 啟動伺服器（在這個資料夾）：`node server.js`（要開機自動啟動，可以用方式 B 的 Docker，或 Windows 的工作排程器、macOS 的 launchd）
+2. 啟動伺服器（在這個資料夾）：`HOST=127.0.0.1 TRUST_PROXY=1 node server.js`（只讓 Funnel 連進來；Windows PowerShell：`$env:HOST="127.0.0.1"; $env:TRUST_PROXY=1; node server.js`）（要開機自動啟動，可以用方式 B 的 Docker，或 Windows 的工作排程器、macOS 的 launchd）
 3. 對外開放 HTTPS：`tailscale funnel --bg 8787`，畫面會顯示網址，例如 `https://家裡電腦.tail1234.ts.net`
 4. 家人的手機打開這個網址就能使用 App；在「設定 → 資料儲存方式」選「雲端同步」，伺服器網址會自動帶入，大家用**同一組同步帳號與密碼**
 
@@ -85,12 +86,15 @@ docker run -d --restart unless-stopped -p 8787:8787 -v health-data:/data health-
 - 限制：家人記錄「已服用」時如果手機沒有網路，同步之前照顧者可能先收到漏藥通知
 - 伺服器只在時間到時把密文轉送給推播服務，並用自己的 VAPID 金鑰簽章（第一次啟動時自動產生，存在 `DATA_DIR/vapid.json`，請和資料一起備份；遺失後照顧者要重新開啟一次即時通知）。**伺服器與推播服務都看不到通知內容**
 - 只會轉送到已知的推播服務網域，不能拿來對其他網址發送請求
+- 推播服務暫時出錯或連不上時會重試（1 分鐘後，之後間隔加倍，最多 30 分鐘一次），直到通知的有效時間過了；照顧者關掉通知或換瀏覽器（推播服務回 404／410）後，就不再送到那個位址
+- 漏藥通知的時間依「設定這個藥的手機」所在時區計算，家人和照顧者在不同時區也不會提早或延後
+- 伺服器拒絕排程時（例如同步密碼已在別的裝置變更），照顧者的設定頁會顯示警告
 - 照顧者需要用瀏覽器或「加入主畫面」的網頁版開啟（Android 的 Chrome；iPhone 要 iOS 16.4 以上並加入主畫面）。手機 App 版需要另外設定 Firebase／APNs，目前不支援
 
 | 方法 | 路徑 | 說明 |
 | --- | --- | --- |
 | `GET` | `/api/push/key` | 伺服器的 VAPID 公鑰 |
-| `PUT` | `/api/push/:id` | 以 `{ jobs: [{ id, endpoint, at, body }] }` 整份取代這個同步帳號的預定通知（`body` 是已加密的內容，base64url） |
+| `PUT` | `/api/push/:id` | 以 `{ jobs: [{ id, endpoint, at, body }] }` 整份取代這個同步帳號的預定通知（`body` 是已加密的內容，base64url）；格式不對或位址不在允許清單的那一筆略過，回傳 `{ scheduled, dropped }` |
 | `POST` | `/api/push/:id/now` | 立即送出；同一個 `id` 3 天內只送一次 |
 
 預定與立即送出都需要該同步帳號的 `Authorization: Bearer <權杖>`。預定的通知存在 `DATA_DIR/<id>.push.json`，刪除同步帳號時一起刪除。

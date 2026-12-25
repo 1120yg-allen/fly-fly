@@ -136,7 +136,7 @@ const CarePush = (() => {
         const hours = sub.missedHours ?? 2;
         for (const s of slots) {
           if (s.log) continue;
-          const due = slotDate(s.date, s.time).getTime();
+          const due = zonedTime(s.date, s.time, s.med.tz); // 用設定這個藥的時區算，不受哪台裝置同步影響
           const at = due + hours * 3600e3;
           if (!hours || due < (Date.parse(s.med.createdAt) || 0) || at < now - 6 * 3600e3 || at > now + HORIZON) continue;
           scheduled.push({
@@ -182,12 +182,30 @@ const CarePush = (() => {
       const { scheduled, immediate } = await buildJobs();
       const headers = { Authorization: `Bearer ${cfg.token}`, 'Content-Type': 'application/json' };
       const put = await fetch(api(cfg, `/${cfg.vaultId}`), { method: 'PUT', headers, body: JSON.stringify({ jobs: scheduled }) });
-      if (put.status === 404) return null; // 伺服器不支援即時通知
+      if (!put.ok) {
+        throw new Error(put.status === 404 ? '同步伺服器不支援即時通知，請更新伺服器（health-sync-server）'
+          : put.status === 401 ? '同步伺服器拒絕了這台裝置（同步密碼可能在其他裝置變更過）'
+            : put.status === 429 ? '同步伺服器暫時拒絕連線（密碼錯誤次數太多），10 分鐘後會再試'
+              : `同步伺服器無法排程（錯誤 ${put.status}）`);
+      }
+      const res = await put.json().catch(() => ({}));
+      let dropped = res.dropped || 0;
+      if (immediate.length) {
+        const now = await fetch(api(cfg, `/${cfg.vaultId}/now`), { method: 'POST', headers, body: JSON.stringify({ jobs: immediate }) });
+        if (!now.ok) throw new Error(`危急數值通知送不出去（錯誤 ${now.status}）`);
+        dropped += (await now.json().catch(() => ({}))).dropped || 0;
+      }
       local.pushJobs = scheduled.length;
+      local.pushStatus = { at: Date.now(), ok: !dropped, scheduled: scheduled.length, error: dropped ? `有 ${dropped} 則通知的推播位址不被伺服器接受，那些通知不會送出` : '' };
       persistLocal();
-      if (immediate.length) await fetch(api(cfg, `/${cfg.vaultId}/now`), { method: 'POST', headers, body: JSON.stringify({ jobs: immediate }) });
-      return { scheduled: scheduled.length, immediate: immediate.length };
-    }).catch((e) => { console.warn('即時通知排程失敗', e); return null; });
+      return { scheduled: scheduled.length, immediate: immediate.length, dropped };
+    }).catch((e) => {
+      console.warn('即時通知排程失敗', e);
+      local.pushStatus = { at: Date.now(), ok: false, error: e.message || '無法連線到同步伺服器' };
+      persistLocal();
+      if (typeof renderCarePush === 'function' && $('#view-settings')?.classList.contains('active')) renderCarePush();
+      return null;
+    });
     return running;
   }
 
@@ -208,7 +226,10 @@ function renderCarePush() {
   else if (sup !== 'ok') status.textContent = '這個瀏覽器不支援推播通知。';
   else if (!local.sync) status.textContent = '需要先開啟「雲端同步」：同步伺服器會在時間到時送出通知，通知內容在手機上加密，伺服器看不到。';
   else if (CarePush.enabled()) {
-    status.textContent = `已開啟：關心的家人漏藥或量到危急數值時，即使 App 沒開，這支手機也會收到通知。`;
+    const st = local.pushStatus;
+    status.textContent = st && !st.ok
+      ? `⚠️ 已開啟，但最近一次排程失敗：${st.error}。通知可能不會送出，請檢查同步設定。`
+      : '已開啟：關心的家人漏藥或量到危急數值時，即使 App 沒開，這支手機也會收到通知。';
     btn.textContent = '關閉即時通知';
     btn.classList.remove('hidden');
   } else {

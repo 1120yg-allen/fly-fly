@@ -9,7 +9,14 @@ $Alias = 'health'
 
 if (-not (Get-Command keytool -ErrorAction SilentlyContinue)) { throw '找不到 keytool：請先安裝 JDK（例如 Temurin 21）' }
 if (-not (Get-Command gh -ErrorAction SilentlyContinue)) { throw '找不到 gh：請先安裝 GitHub CLI 並執行 gh auth login' }
-gh auth status *> $null; if ($LASTEXITCODE -ne 0) { throw '請先執行 gh auth login' }
+# Windows PowerShell 5.1：外部程式寫到 stderr 的訊息在 'Stop' 模式下會變成錯誤而中斷，所以檢查時暫時改成 'Continue'
+$ErrorActionPreference = 'Continue'
+gh auth status 2>&1 | Out-Null
+$ghOk = $LASTEXITCODE -eq 0
+$ErrorActionPreference = 'Stop'
+if (-not $ghOk) { throw '請先執行 gh auth login' }
+# 傳給 gh 的密碼用 UTF-8（5.1 預設是 ASCII，中文或全形字會變成「?」，和 keytool 用的密碼不同）
+$OutputEncoding = New-Object System.Text.UTF8Encoding $false
 
 New-Item -ItemType Directory -Force -Path $Dir | Out-Null
 $sec = Read-Host '金鑰密碼（至少 8 個字元，請記下來）' -AsSecureString
@@ -18,14 +25,20 @@ if ($Pw.Length -lt 8) { throw '密碼太短' }
 $env:KS_PW = $Pw
 if (Test-Path $Ks) {
   Write-Host "已經有 $Ks，沿用這把金鑰（不會覆蓋）"
-  keytool -list -keystore $Ks -storepass:env KS_PW -alias $Alias | Out-Null
-  if ($LASTEXITCODE -ne 0) { throw '密碼不對' }
+  $ErrorActionPreference = 'Continue'
+  keytool -list -keystore $Ks -storepass:env KS_PW -alias $Alias 2>&1 | Out-Null
+  $ksOk = $LASTEXITCODE -eq 0
+  $ErrorActionPreference = 'Stop'
+  if (-not $ksOk) { throw '密碼不對' }
 } else {
   $sec2 = Read-Host '再輸入一次' -AsSecureString
   $Pw2 = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($sec2))
   if ($Pw -ne $Pw2) { throw '兩次輸入不同' }
-  keytool -genkeypair -keystore $Ks -alias $Alias -keyalg RSA -keysize 2048 -validity 10000 -storepass:env KS_PW -keypass:env KS_PW -dname 'CN=Health Tracker, O=Personal, C=TW'
-  if ($LASTEXITCODE -ne 0) { throw '產生金鑰失敗' }
+  $ErrorActionPreference = 'Continue'
+  keytool -genkeypair -keystore $Ks -alias $Alias -keyalg RSA -keysize 2048 -validity 10000 -storepass:env KS_PW -keypass:env KS_PW -dname 'CN=Health Tracker, O=Personal, C=TW' 2>&1 | Write-Host
+  $genOk = $LASTEXITCODE -eq 0
+  $ErrorActionPreference = 'Stop'
+  if (-not $genOk) { throw '產生金鑰失敗' }
 }
 [Convert]::ToBase64String([IO.File]::ReadAllBytes($Ks)) | gh secret set ANDROID_KEYSTORE_BASE64 -R $Repo
 $Pw | gh secret set ANDROID_KEYSTORE_PASSWORD -R $Repo

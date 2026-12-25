@@ -93,6 +93,26 @@ module.exports = {
     assert.deepEqual(p.errors, []);
   },
 
+  async '就醫與用藥的分辨：診斷名稱有劑型字、檢驗值有單位時不能當成藥'({ browser, base }) {
+    const p = await newPage(browser, base);
+    const d = await p.evaluate(() => addDays(dateKey(new Date()), -5));
+    const roc = (x) => `${Number(x.slice(0, 4)) - 1911}${x.slice(5, 7)}${x.slice(8, 10)}`;
+    const FILE = { r: [
+      { 日期: roc(d), 院所: '馬偕紀念醫院', 診斷代碼: 'J690', 診斷: '吸入性肺炎' },
+      { 日期: roc(d), 院所: '馬偕紀念醫院', 診斷代碼: 'T80.1', 診斷: '注射後血管併發症' },
+      { 日期: roc(d), 院所: '大安診所', 項目: '尿微量白蛋白肌酸酐比值', 結果: '<30 mg/g' },
+      { 日期: roc(d), 院所: '大安診所', 項目: 'Hb', 結果: '13.5 g/dL' },
+      { 日期: roc(d), 院所: '大安診所', 藥品代碼: 'AC45678100', 藥名: 'Metformin' },
+      { 日期: roc(d), 院所: '大安診所', 藥名: 'Ventolin 吸入劑', 用量: '1 支' },
+      { 日期: roc(d), 院所: '大安診所', 藥品代碼: 'BC12345678', 藥名: 'Amlodipine 5 mg' },
+      { 日期: roc(d), 院所: '大安診所', 藥品代碼: 'AB11111111', 藥名: '脈優錠', 診斷代碼: 'I10' },
+    ] };
+    const r = await p.evaluate((f) => { const x = parseHealthBank(JSON.stringify(f)); return { visits: x.visits.map((v) => [v.code, v.dx]), meds: x.meds.map((m) => [m.name, m.code]) }; }, FILE);
+    assert.deepEqual(r.visits.sort(), [['J69.0', '吸入性肺炎'], ['T80.1', '注射後血管併發症']]);
+    assert.deepEqual(r.meds.sort(), [['Amlodipine 5 mg', 'BC12345678'], ['Metformin', 'AC45678100'], ['Ventolin 吸入劑', ''], ['脈優錠', 'AB11111111']]);
+    assert.deepEqual(p.errors, []);
+  },
+
   async '就醫（ICD-10）與用藥（劑型）：匯入後列在門診報告，格式摘要不含任何值'({ browser, base }) {
     const p = await newPage(browser, base);
     const today = await p.evaluate(() => dateKey(new Date()));

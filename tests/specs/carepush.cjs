@@ -12,24 +12,30 @@ const { assert, newPage, text } = require('../lib.cjs');
 const SERVER = path.resolve(__dirname, '..', '..', 'health-sync-server', 'server.js');
 const WEB = path.resolve(__dirname, '..', '..', 'health-tracker');
 
-/** 模擬推播服務：記錄收到的每一個請求 */
-async function mockPushService() {
+/** 模擬推播服務：記錄收到的每一個請求；respond(url, 第幾次) 可以指定 { status, delay } */
+async function mockPushService(respond = () => ({})) {
   const got = [];
+  const count = {};
   const srv = http.createServer((req, res) => {
     const chunks = [];
     req.on('data', (c) => chunks.push(c));
-    req.on('end', () => { got.push({ url: req.url, headers: req.headers, body: Buffer.concat(chunks) }); res.writeHead(201); res.end(); });
+    req.on('end', () => {
+      count[req.url] = (count[req.url] || 0) + 1;
+      const { status = 201, delay = 0 } = respond(req.url, count[req.url]);
+      got.push({ url: req.url, headers: req.headers, body: Buffer.concat(chunks) });
+      setTimeout(() => { res.writeHead(status); res.end(); }, delay);
+    });
   });
   await new Promise((r) => srv.listen(0, '127.0.0.1', r));
   return { got, port: srv.address().port, close: () => srv.close() };
 }
 
 /** 啟動同步伺服器（暫存資料夾，允許轉送到本機的模擬推播服務） */
-async function startServer(pushPort, staticDir = '') {
+async function startServer(pushPort, staticDir = '', env = {}) {
   const port = 20000 + Math.floor(Math.random() * 20000);
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hs-'));
   const proc = spawn(process.execPath, [SERVER], {
-    env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', DATA_DIR: dataDir, STATIC_DIR: staticDir, PUSH_ALLOW_HOSTS: `127.0.0.1:${pushPort}`, PUSH_TICK_MS: '200' },
+    env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', DATA_DIR: dataDir, STATIC_DIR: staticDir, PUSH_ALLOW_HOSTS: `127.0.0.1:${pushPort}`, PUSH_TICK_MS: '200', ...env },
     stdio: 'ignore',
   });
   const base = `http://127.0.0.1:${port}`;
@@ -110,14 +116,78 @@ module.exports = {
       assert.deepEqual(res.results, { n1: 'duplicate' });
       // 權杖錯誤、推播服務以外的網址都拒絕
       assert.equal((await fetch(`${srv.base}/api/push/${id}`, { method: 'PUT', headers: { ...auth, Authorization: `Bearer ${'c'.repeat(64)}` }, body: '{"jobs":[]}' })).status, 401);
-      assert.equal((await fetch(`${srv.base}/api/push/${id}`, { method: 'PUT', headers: auth, body: JSON.stringify({ jobs: [{ ...job('x'), endpoint: 'https://evil.example.com/hook' }] }) })).status, 400);
-      assert.equal((await fetch(`${srv.base}/api/push/${id}`, { method: 'PUT', headers: auth, body: JSON.stringify({ jobs: [{ ...job('x'), endpoint: 'http://169.254.169.254/latest' }] }) })).status, 400);
+      // 推播服務以外的網址那一筆略過（不讓一筆壞資料擋掉其他通知），並回報略過幾筆
+      res = await (await fetch(`${srv.base}/api/push/${id}`, { method: 'PUT', headers: auth, body: JSON.stringify({ jobs: [{ ...job('x'), endpoint: 'https://evil.example.com/hook' }, { ...job('y'), endpoint: 'http://169.254.169.254/latest' }, job('ok1', Date.now() + 3600e3)] }) })).json();
+      assert.deepEqual(res, { scheduled: 1, dropped: 2 });
+      assert.equal((await fetch(`${srv.base}/api/push/${id}`, { method: 'PUT', headers: auth, body: '{"jobs":"x"}' })).status, 400);
       // 刪除同步帳號時，預定的通知一起刪除
       assert.equal((await fetch(`${srv.base}/api/vault/${id}`, { method: 'DELETE', headers: auth })).status, 204);
       assert.ok(!fs.existsSync(path.join(srv.dataDir, `${id}.push.json`)));
     } finally {
       srv.stop();
       push.close();
+    }
+  },
+
+  async '同步伺服器：送不出去會重試、訂閱失效就停止、送出中收到新清單不會被蓋掉、不重複送出'() {
+    const push = await mockPushService((url, n) => (url.startsWith('/flaky') && n === 1 ? { status: 500 } : url === '/gone' ? { status: 410 } : url === '/slow' ? { delay: 1500 } : {}));
+    const srv = await startServer(push.port, '', { PUSH_RETRY_MS: '300' });
+    try {
+      const id = 'd'.repeat(64), token = 'e'.repeat(64);
+      const auth = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
+      await fetch(`${srv.base}/api/vault/${id}`, { method: 'PUT', headers: { ...auth, 'If-Match': '0' }, body: JSON.stringify({ iv: 'x', ct: 'y' }) });
+      const ep = (p) => `http://127.0.0.1:${push.port}${p}`;
+      const job = (jid, p, at = Date.now() - 1000) => ({ id: jid, endpoint: ep(p), at, body: 'aGk' });
+      const put = async (jobs) => (await fetch(`${srv.base}/api/push/${id}`, { method: 'PUT', headers: auth, body: JSON.stringify({ jobs }) })).json();
+      const file = () => JSON.parse(fs.readFileSync(path.join(srv.dataDir, `${id}.push.json`), 'utf8'));
+      const hits = (p) => push.got.filter((g) => g.url === p).length;
+
+      // 推播服務暫時錯誤（500）：留著重試，第二次成功後才算送出
+      await put([job('f1', '/flaky')]);
+      await waitFor(() => hits('/flaky') >= 2);
+      await waitFor(() => file().sent.f1 && !file().jobs.length);
+      await new Promise((r) => setTimeout(r, 700));
+      assert.equal(hits('/flaky'), 2, '成功之後不能再送');
+
+      // 訂閱失效（410）：這個位址的其他通知也不再排，之後同步上來的也略過
+      await put([job('g1', '/gone'), job('g2', '/gone', Date.now() + 3600e3)]);
+      await waitFor(() => hits('/gone') === 1 && file().gone[ep('/gone')]);
+      assert.deepEqual(file().jobs, []);
+      assert.equal((await put([job('g3', '/gone', Date.now() + 3600e3)])).scheduled, 0);
+
+      // 送出要 1.5 秒：期間每 0.2 秒的排程不能重複送；期間收到的新清單不能被舊資料蓋掉
+      await put([job('s1', '/slow'), job('old', '/ok', Date.now() + 3600e3)]);
+      await waitFor(() => hits('/slow') === 1);
+      assert.equal((await put([job('new', '/ok', Date.now() + 3600e3)])).scheduled, 1);
+      await waitFor(() => file().sent.s1, 5000);
+      await new Promise((r) => setTimeout(r, 500));
+      assert.equal(hits('/slow'), 1, '同一則不能送兩次');
+      assert.deepEqual(file().jobs.map((j) => j.id), ['new']);
+
+      // 立即送出遇到暫時錯誤：交給排程重試
+      push.got.length = 0;
+      const now = await (await fetch(`${srv.base}/api/push/${id}/now`, { method: 'POST', headers: auth, body: JSON.stringify({ jobs: [{ ...job('n1', '/flaky2') }] }) })).json();
+      assert.deepEqual(now.results, { n1: 500 });
+      await waitFor(() => hits('/flaky2') === 2 && file().sent.n1);
+      const again = await (await fetch(`${srv.base}/api/push/${id}/now`, { method: 'POST', headers: auth, body: JSON.stringify({ jobs: [{ ...job('n1', '/flaky2') }] }) })).json();
+      assert.deepEqual(again.results, { n1: 'duplicate' });
+    } finally {
+      srv.stop();
+      push.close();
+    }
+  },
+
+  async '同步伺服器：在反向代理後面（TRUST_PROXY）依真正來源計算密碼錯誤次數'() {
+    const srv = await startServer(1, '', { TRUST_PROXY: '1' });
+    try {
+      const id = 'f'.repeat(64), token = '1'.repeat(64);
+      const hdr = (ip, t = token) => ({ Authorization: `Bearer ${t}`, 'X-Forwarded-For': ip, 'Content-Type': 'application/json' });
+      await fetch(`${srv.base}/api/vault/${id}`, { method: 'PUT', headers: { ...hdr('9.9.9.9'), 'If-Match': '0' }, body: JSON.stringify({ iv: 'x', ct: 'y' }) });
+      for (let i = 0; i < 20; i++) await fetch(`${srv.base}/api/vault/${id}`, { headers: hdr('1.1.1.1', '2'.repeat(64)) });
+      assert.equal((await fetch(`${srv.base}/api/vault/${id}`, { headers: hdr('1.1.1.1') })).status, 429, '輸錯太多次的來源要被擋');
+      assert.equal((await fetch(`${srv.base}/api/vault/${id}`, { headers: hdr('5.5.5.5, 2.2.2.2') })).status, 200, '其他人不受影響');
+    } finally {
+      srv.stop();
     }
   },
 
@@ -222,6 +292,64 @@ module.exports = {
     assert.ok(!out.noMissed.some((j) => j.id === 'dose'), '選「不提醒漏藥」時不能排漏藥通知');
     assert.ok(!out.noIdle.some((j) => j.id === 'idle'));
     assert.deepEqual(out.noKeys, []);
+    assert.deepEqual(p.errors, []);
+  },
+
+  async '服藥時間用藥物設定時的時區計算（日光節約時間也正確）'({ browser, base }) {
+    const p = await newPage(browser, base);
+    const r = receiver();
+    const out = await p.evaluate(async (sub) => {
+      const iso = (t) => new Date(t).toISOString();
+      const now = Date.parse('2026-12-25T00:00:00Z');
+      upsert('profiles', { id: 'dad', name: '爸爸', avatar: '👴', updatedAt: now, careSubs: [{ id: 'c1', endpoint: 'https://fcm.googleapis.com/x', ...sub, missedHours: 2, idleDays: 0 }] });
+      upsert('meds', { id: 'ny', profileId: 'dad', name: '藥', times: ['08:00'], days: [0, 1, 2, 3, 4, 5, 6], active: true, tz: 'America/New_York', createdAt: '2026-01-01T00:00:00Z' });
+      const jobs = (await CarePush.buildJobs(now)).scheduled;
+      return {
+        tw: iso(zonedTime('2026-03-10', '08:00', 'Asia/Taipei')),
+        nyWinter: iso(zonedTime('2026-01-10', '08:00', 'America/New_York')),
+        nyAfterDst: iso(zonedTime('2026-03-08', '03:30', 'America/New_York')),
+        nySummer: iso(zonedTime('2026-07-01', '20:00', 'America/New_York')),
+        bad: zonedTime('2026-03-10', '08:00', 'Mars/Base') === slotDate('2026-03-10', '08:00').getTime(),
+        none: zonedTime('2026-03-10', '08:00', '') === slotDate('2026-03-10', '08:00').getTime(),
+        hours: [...new Set(jobs.filter((j) => j.id.startsWith('dose:')).map((j) => new Date(j.at).getUTCHours()))],
+        deviceTz: deviceTimeZone(),
+      };
+    }, r.sub);
+    assert.equal(out.tw, '2026-03-10T00:00:00.000Z');
+    assert.equal(out.nyWinter, '2026-01-10T13:00:00.000Z');
+    assert.equal(out.nyAfterDst, '2026-03-08T07:30:00.000Z');
+    assert.equal(out.nySummer, '2026-07-02T00:00:00.000Z');
+    assert.ok(out.bad && out.none);
+    assert.deepEqual(out.hours, [15], '紐約 08:00（UTC 13:00）+ 2 小時，不受這台裝置在台北影響');
+    assert.equal(out.deviceTz, process.env.TEST_TZ || 'Asia/Taipei');
+    assert.deepEqual(p.errors, []);
+  },
+
+  async '排程失敗時設定頁顯示警告（權杖被拒、位址不被接受）'({ browser, base }) {
+    const p = await newPage(browser, base, { blockSW: true });
+    let reply = { status: 401, body: '{"error":"unauthorized"}' };
+    await p.route('**/api/push/**', (route) => route.fulfill({ status: reply.status, contentType: 'application/json', body: reply.body }));
+    const r = receiver();
+    const run = () => p.evaluate(async (sub) => {
+      local.sync = { server: location.origin, vaultId: 'v'.repeat(64), token: 't'.repeat(64) };
+      if (!getById('profiles', 'mom')) upsert('profiles', { id: 'mom', name: '媽媽', avatar: '👵', updatedAt: Date.now(), careSubs: [{ id: 'c1', endpoint: 'https://fcm.googleapis.com/x', ...sub }] });
+      await CarePush.syncJobs();
+      return local.pushStatus;
+    }, r.sub);
+    let st = await run();
+    assert.equal(st.ok, false);
+    assert.match(st.error, /拒絕/);
+    await p.evaluate(() => { local.push = { id: 'c1', on: true }; showView('settings'); renderCarePush(); });
+    const en = await p.evaluate(() => CarePush.enabled());
+    if (browser.browserType().name() === 'chromium') assert.ok(en, 'Chromium 支援網頁推播');
+    if (en) assert.match(await text(p, '#care-push-status'), /⚠️.*排程失敗/);
+    reply = { status: 200, body: '{"scheduled":0,"dropped":1}' };
+    st = await run();
+    assert.equal(st.ok, false);
+    assert.match(st.error, /不被伺服器接受/);
+    reply = { status: 200, body: '{"scheduled":0,"dropped":0}' };
+    st = await run();
+    assert.equal(st.ok, true);
     assert.deepEqual(p.errors, []);
   },
 

@@ -45,6 +45,22 @@ module.exports = {
     assert.deepEqual(p.errors, []);
   },
 
+  async 'GitHub 回報網址太長時截斷並提示貼上完整內容'({ browser, base }) {
+    const p = await newPage(browser, base);
+    const r = await p.evaluate(() => {
+      const long = githubIssueUrl('標題', `開頭${'很長的中文內容'.repeat(300)}`);
+      const short = githubIssueUrl('標題', '短短的回饋');
+      return { longLen: long.url.length, longCut: long.cut, longBody: new URL(long.url).searchParams.get('body'), shortCut: short.cut, shortBody: new URL(short.url).searchParams.get('body') };
+    });
+    assert.ok(r.longLen <= 7000, `網址 ${r.longLen} 字元`);
+    assert.equal(r.longCut, true);
+    assert.match(r.longBody, /^開頭很長的中文內容/);
+    assert.match(r.longBody, /內容太長已截斷/);
+    assert.equal(r.shortCut, false);
+    assert.equal(r.shortBody, '短短的回饋');
+    assert.deepEqual(p.errors, []);
+  },
+
   async '離線快取使用 version.js 的版本號'({ browser, base }) {
     const p = await newPage(browser, base);
     const v = await p.evaluate(() => self.APP_VERSION);

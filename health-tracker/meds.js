@@ -8,6 +8,29 @@ const pad2 = (n) => String(n).padStart(2, '0');
 const dateKey = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
 const doseId = (medId, date, time) => `${medId}@${date}T${time}`;
 const slotDate = (date, time) => new Date(`${date}T${time}`);
+const deviceTimeZone = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch { return ''; } };
+const tzFormatters = new Map();
+/** 某個時區（IANA，例如 'Asia/Taipei'）某天幾點是哪一個時間點（毫秒）；沒有時區或時區無效時用這台裝置的時區 */
+function zonedTime(date, time, tz) {
+  if (!tz || tz === deviceTimeZone()) return slotDate(date, time).getTime();
+  try {
+    if (!tzFormatters.has(tz)) {
+      tzFormatters.set(tz, new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' }));
+    }
+    const fmt = tzFormatters.get(tz);
+    // 那個時區在時間點 t 和 UTC 差多少
+    const offset = (t) => {
+      const p = Object.fromEntries(fmt.formatToParts(t).map((x) => [x.type, Number(x.value)]));
+      return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - Math.floor(t / 1000) * 1000;
+    };
+    const wall = Date.parse(`${date}T${time}:00Z`);
+    if (Number.isNaN(wall)) return slotDate(date, time).getTime();
+    const guess = wall - offset(wall);
+    return wall - offset(guess); // 第二次修正：處理日光節約時間切換前後
+  } catch {
+    return slotDate(date, time).getTime();
+  }
+}
 
 /** 某位成員（或全部成員）在某一天的服藥時段 */
 function doseSlots(date, profileId) {

@@ -11,7 +11,8 @@
  *
  * 就醫與用藥（實驗性，尚未用真實檔案驗證）：
  *   - 有 ICD-10 診斷代碼（例如 E11.9、I10）的紀錄 → 一次就醫（日期、醫事機構、診斷）
- *   - 有藥名劑型或劑量（錠、膠囊、注射、500 mg…）的紀錄 → 一筆用藥（日期、藥名、健保藥品代碼）
+ *   - 有藥品劑型（錠、膠囊、注射…）或健保藥品代碼的紀錄 → 一筆用藥（日期、藥名、健保藥品代碼）；
+ *     同一筆有診斷代碼、沒有藥品代碼時算就醫，「數字＋單位」只有在有藥品代碼時才算劑量（避免把檢驗結果當成藥）
  *   存成 'nhi-visit'、'nhi-med' 兩種紀錄（不會出現在圖表與歷史），在門診報告裡列出。
  * 讀不到時可以產生「檔案格式摘要」：只有欄位結構與值的種類，不含任何資料，方便傳給開發者調整。
  */
@@ -41,7 +42,13 @@ const NHI_NOT_VISIT_DATE = /出生|生日|birth|下載|列印|產製|查詢|down
 const NHI_ID = /^[A-Z][1289]\d{8}$/;
 const NHI_ICD = /^[A-TV-Z]\d[0-9AB](?:\.?[0-9A-TV-Z]{1,4})?$/;
 const NHI_DRUG_CODE = /^[A-Z]{1,2}\d{8,9}$/;
-const NHI_DOSE = /\d+(?:\.\d+)?\s*(?:mg|mcg|µg|μg|g|ml|iu|毫克|公絲|微克|公克|毫升)(?![a-z])|錠|膠囊|膜衣|糖衣|腸溶|緩釋|持續性藥效|注射|口服液|內服液|懸液|糖漿|軟膏|乳膏|凝膠|貼片|吸入|噴霧|點眼|眼藥水|栓劑|顆粒|tablet|capsule|injection|cream|ointment|syrup|inhaler|patch/i;
+// 藥品劑型的字（只看劑型，不看「數字＋單位」：檢驗結果也常寫成「<30 mg/g」）
+const NHI_FORM = /錠|膠囊|膜衣|糖衣|腸溶|緩釋|持續性藥效|注射|口服液|內服液|懸液|糖漿|軟膏|乳膏|凝膠|貼片|吸入劑|吸入器|噴霧|點眼|眼藥水|栓劑|顆粒|tablet|capsule|injection|cream|ointment|syrup|inhaler|patch/i;
+// 劑量（500 mg、5 毫克）：要同一筆紀錄裡有健保藥品代碼，才當成藥名
+const NHI_STRENGTH = /\d+(?:\.\d+)?\s*(?:mg|mcg|µg|μg|g|ml|iu|毫克|公絲|微克|公克|毫升)(?![a-z])/i;
+// 檢驗單位的樣子（mg/dL、mg/g、mmol/L、U/L、/HPF）：這種值不是藥名
+const NHI_LAB_UNIT = /\/\s*(?:d?l|ml|μl|µl|ul|g|kg|hpf|lpf|min|1\.73)\b|mmol|meq|\bu\/l|%/i;
+const NHI_DOSE = new RegExp(`${NHI_FORM.source}|${NHI_STRENGTH.source}`, 'i'); // 格式摘要用
 const NHI_KIND = /^(西醫門診|中醫門診|牙醫門診|門診|住院|急診|西醫|中醫|牙醫)$/;
 /** ICD-10 代碼補上小數點：E119 → E11.9 */
 const nhiIcd = (s) => (s.includes('.') || s.length <= 3 ? s : `${s.slice(0, 3)}.${s.slice(3)}`);
@@ -97,13 +104,20 @@ function parseHealthBank(text) {
   /** 一筆用藥或一次就醫（不是檢驗的紀錄才看） */
   const tryVisitOrMed = (leaves, here) => {
     const vals = leaves.map(([, v]) => String(v ?? '').trim());
-    const name = vals.find((s) => isText(s) && s.length <= 80 && NHI_DOSE.test(s) && !NHI_ICD.test(s));
-    if (name) {
-      const key = `${here.date}|${name}`;
-      if (!meds.has(key)) meds.set(key, { date: here.date, place: here.place, name, code: vals.find((s) => NHI_DRUG_CODE.test(s)) || '' });
-      return true;
-    }
+    const drugCode = vals.find((s) => NHI_DRUG_CODE.test(s)) || '';
     const ci = vals.findIndex((s) => NHI_ICD.test(s));
+    // 有藥品代碼 → 用藥；有診斷代碼、沒有藥品代碼 → 一次就醫（診斷名稱裡的「吸入性肺炎」「注射部位感染」不會被當成藥名）
+    if (drugCode || ci < 0) {
+      const candidate = (s) => isText(s) && s.length <= 80 && !NHI_ICD.test(s) && !NHI_KIND.test(s) && !NHI_LAB_UNIT.test(s) && !NHI_DRUG_CODE.test(s) && !NHI_ID.test(s);
+      const name = vals.find((s) => candidate(s) && (NHI_FORM.test(s) || (drugCode && NHI_STRENGTH.test(s))))
+        // 有藥品代碼但藥名沒有劑型字（例如只寫「Metformin」）：取第一個像名稱的文字
+        || (drugCode && vals.find((s) => candidate(s) && s.length >= 2 && /[A-Za-z\u4e00-\u9fff]/.test(s))) || '';
+      if (name) {
+        const key = `${here.date}|${name}`;
+        if (!meds.has(key)) meds.set(key, { date: here.date, place: here.place, name, code: drugCode });
+        return true;
+      }
+    }
     if (ci < 0) return false;
     const code = nhiIcd(vals[ci]);
     const dx = vals.slice(ci + 1).find((s) => isText(s) && !NHI_ICD.test(s) && !NHI_KIND.test(s) && !NHI_DRUG_CODE.test(s) && s.length >= 2) || '';

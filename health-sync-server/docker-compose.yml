@@ -12,6 +12,8 @@ services:
     restart: unless-stopped
     environment:
       PUSH_SUBJECT: ${PUSH_SUBJECT:-https://github.com/1120yg-allen/fly-fly}
+      # 在 Caddy 後面：密碼錯誤次數依 X-Forwarded-For 的真正來源計算（sync 沒有對外開放埠，只有 Caddy 連得到）
+      TRUST_PROXY: "1"
     volumes:
       - health-data:/data
   caddy:
