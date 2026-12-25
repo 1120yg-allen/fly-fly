@@ -1,0 +1,59 @@
+name: Tests
+
+# 健康紀錄網頁 App 的瀏覽器自動測試：每次更新都會執行，失敗時請先修正再合併
+# chromium：Android、電腦版 Chrome／Edge；webkit：iPhone、iPad 與 iOS 版 LINE 使用的 Safari 引擎
+on:
+  push:
+    branches: [main, claude/health-info-tracking-app-w5cf5u]
+    paths:
+      - 'health-tracker/**'
+      - 'health-sync-server/**'
+      - 'tests/**'
+      - 'docs/**'
+      - '.github/workflows/test.yml'
+  pull_request:
+    paths:
+      - 'health-tracker/**'
+      - 'health-sync-server/**'
+      - 'tests/**'
+  workflow_dispatch:
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: test (${{ matrix.browser }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit]
+    defaults:
+      run:
+        working-directory: tests
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: tests/package-lock.json
+
+      - name: 安裝 Playwright 與瀏覽器
+        run: |
+          npm ci
+          npx playwright install --with-deps ${{ matrix.browser }}
+
+      - name: 執行測試
+        env:
+          BROWSER: ${{ matrix.browser }}
+        run: npm test
+
+      - name: 臨床審閱清單要和程式內容一致
+        if: matrix.browser == 'chromium'
+        run: |
+          node clinical-review.cjs
+          git diff --exit-code ../docs/clinical-review.md ../docs/clinical-review-message.txt || { echo "::error::docs/clinical-review.md（或說明文字）和程式不一致，請執行 cd tests && node clinical-review.cjs 後一起提交"; exit 1; }

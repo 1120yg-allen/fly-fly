@@ -1,0 +1,16 @@
+【邀請你試用「健康紀錄」App】
+記錄血壓、血糖、體重，準時提醒吃藥，拍檢驗報告自動整理數值，也能幫家人一起記錄。不用註冊、沒有廣告，資料只存在你的手機。
+
+想請你用 2 週，照平常的習慣使用，告訴我哪裡好用、哪裡不順。
+
+📱 網頁版（iPhone、Android 都可以）：
+https://1120yg-allen.github.io/fly-fly/health-tracker/
+（iPhone 用 Safari 打開，按「分享 → 加入主畫面」）
+
+🤖 Android 安裝檔：
+https://github.com/1120yg-allen/fly-fly/releases/download/android-latest/health-tracker.apk
+
+📋 試用指南（試用清單與回報方式）：
+https://1120yg-allen.github.io/fly-fly/health-tracker/beta.html
+
+有任何問題，在 App 的「設定 → 關於 → 意見回饋」傳給我就可以了，謝謝！
