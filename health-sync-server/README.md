@@ -35,9 +35,12 @@ node server.js
 
 適合家人自己用。電腦要一直開著（或用不關機的迷你電腦、NAS）。
 
-1. 在電腦上安裝 [Node.js 22](https://nodejs.org/) 與 [Tailscale](https://tailscale.com/download)，登入 Tailscale
-2. 啟動伺服器（在這個資料夾）：`HOST=127.0.0.1 TRUST_PROXY=1 node server.js`（只讓 Funnel 連進來；Windows PowerShell：`$env:HOST="127.0.0.1"; $env:TRUST_PROXY=1; node server.js`）（要開機自動啟動，可以用方式 B 的 Docker，或 Windows 的工作排程器、macOS 的 launchd）
-3. 對外開放 HTTPS：`tailscale funnel --bg 8787`，畫面會顯示網址，例如 `https://家裡電腦.tail1234.ts.net`
+1. 在電腦上安裝 [Node.js 22](https://nodejs.org/) 與 [Tailscale](https://tailscale.com/download)，登入 Tailscale，並在 [Tailscale 管理頁](https://login.tailscale.com/admin/acls) 允許這台電腦使用 Funnel
+2. 一行指令啟動（會啟動伺服器、只聽本機、設定 `TRUST_PROXY`，並開啟 Funnel、顯示網址）：
+   - Mac／Linux：`bash scripts/start-funnel.sh`（停止：`bash scripts/start-funnel.sh stop`，狀態：`… status`）
+   - Windows：在這個資料夾按右鍵開 PowerShell，執行 `powershell -ExecutionPolicy Bypass -File scripts\start-funnel.ps1`（停止：結尾加 `stop`）
+   - 資料存在使用者資料夾的 `health-sync-data`（可用 `DATA_DIR` 改），請定期備份。電腦重新開機後再執行一次即可
+3. 想手動啟動也可以：`HOST=127.0.0.1 TRUST_PROXY=1 node server.js`，再執行 `tailscale funnel --bg 8787`，畫面會顯示網址，例如 `https://家裡電腦.tail1234.ts.net`（要開機自動啟動，可以用方式 B 的 Docker，或 Windows 的工作排程器、macOS 的 launchd）
 4. 家人的手機打開這個網址就能使用 App；在「設定 → 資料儲存方式」選「雲端同步」，伺服器網址會自動帶入，大家用**同一組同步帳號與密碼**
 
 ### 方式 B：自己的網域＋ Docker（VPS、NAS、家用伺服器）

@@ -456,13 +456,14 @@
           <input type="file" id="nhi-file" accept=".json,.xml,application/json,application/xml,text/xml" hidden>
         </div>
         <details class="howto">
-          <summary>怎麼從健康存摺下載檢驗結果？</summary>
+          <summary>怎麼從健康存摺下載檢驗、就醫與用藥紀錄？</summary>
           <ol class="small">
             <li>登入健保署「健康存摺」網站（健保卡、自然人憑證或行動電話認證）。</li>
-            <li>到「下載服務」，選「JSON 下載」或「XML 下載」，勾選「檢驗（查）結果」與「成人預防保健」後下載。</li>
+            <li>到「下載服務」，選「JSON」或「XML」格式，勾選「檢驗（查）結果」「成人預防保健」，想讓醫師看到其他院所開的藥，也勾選就醫與用藥（西醫門診、住院）的資料後下載。選項名稱以健康存摺網站上的為準。</li>
             <li>回到這裡按「匯入健康存摺」，選剛下載的檔案。檔案只在這台裝置上讀取，不會上傳。</li>
+            <li>讀不到或結果不對時，匯入畫面下方可以把「檔案格式摘要」傳給開發者：只有欄位與值的種類，不含任何資料。</li>
           </ol>
-          <p class="muted small">在公用電腦下載後，記得刪除檔案。健康存摺的資料不是完整的就醫紀錄，也不是即時資料。</p>
+          <p class="muted small">在公用電腦下載後，記得刪除檔案。健康存摺的資料不是完整的就醫紀錄，也不是即時資料（通常延遲 1–2 個月）。</p>
         </details>
         <div id="ocr-progress" class="ocr-progress" hidden>
           <div class="ocr-bar"><span id="ocr-bar-fill"></span></div>

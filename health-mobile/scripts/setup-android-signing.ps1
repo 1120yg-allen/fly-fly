@@ -1,4 +1,4 @@
-# 在「你自己的 Windows 電腦」上執行：產生 Google Play 上傳用的私人金鑰，並存進 GitHub Secrets。
+﻿# 在「你自己的 Windows 電腦」上執行：產生 Google Play 上傳用的私人金鑰，並存進 GitHub Secrets。
 #   需要：JDK 的 keytool、GitHub CLI（先執行 gh auth login）
 #   用法：在 PowerShell 執行  powershell -ExecutionPolicy Bypass -File setup-android-signing.ps1
 $ErrorActionPreference = 'Stop'
@@ -20,7 +20,7 @@ $OutputEncoding = New-Object System.Text.UTF8Encoding $false
 
 New-Item -ItemType Directory -Force -Path $Dir | Out-Null
 $sec = Read-Host '金鑰密碼（至少 8 個字元，請記下來）' -AsSecureString
-$Pw = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($sec))
+$Pw = [Runtime.InteropServices.Marshal]::PtrToStringBSTR([Runtime.InteropServices.Marshal]::SecureStringToBSTR($sec))
 if ($Pw.Length -lt 8) { throw '密碼太短' }
 $env:KS_PW = $Pw
 if (Test-Path $Ks) {
@@ -32,7 +32,7 @@ if (Test-Path $Ks) {
   if (-not $ksOk) { throw '密碼不對' }
 } else {
   $sec2 = Read-Host '再輸入一次' -AsSecureString
-  $Pw2 = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($sec2))
+  $Pw2 = [Runtime.InteropServices.Marshal]::PtrToStringBSTR([Runtime.InteropServices.Marshal]::SecureStringToBSTR($sec2))
   if ($Pw -ne $Pw2) { throw '兩次輸入不同' }
   $ErrorActionPreference = 'Continue'
   keytool -genkeypair -keystore $Ks -alias $Alias -keyalg RSA -keysize 2048 -validity 10000 -storepass:env KS_PW -keypass:env KS_PW -dname 'CN=Health Tracker, O=Personal, C=TW' 2>&1 | Write-Host

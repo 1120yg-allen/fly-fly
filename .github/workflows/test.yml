@@ -56,4 +56,4 @@ jobs:
         if: matrix.browser == 'chromium'
         run: |
           node clinical-review.cjs
-          git diff --exit-code ../docs/clinical-review.md || { echo "::error::docs/clinical-review.md 和程式不一致，請執行 cd tests && node clinical-review.cjs 後一起提交"; exit 1; }
+          git diff --exit-code ../docs/clinical-review.md ../docs/clinical-review-message.txt || { echo "::error::docs/clinical-review.md（或說明文字）和程式不一致，請執行 cd tests && node clinical-review.cjs 後一起提交"; exit 1; }

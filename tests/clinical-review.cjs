@@ -171,6 +171,28 @@ const CHECK = '☐ 同意　☐ 修改';
   fs.mkdirSync(path.dirname(OUT), { recursive: true });
   fs.writeFileSync(OUT, L.join('\n'));
 
+  // 交給醫師、藥師、物理治療師時可以直接貼上的說明（數字和清單同步產生）
+  const labCount = data.labs.reduce((n, c) => n + c.items.length, 0);
+  fs.writeFileSync(OUT.replace(/\.md$/, '-message.txt'), [
+    '【想請您協助審閱「健康紀錄」App 的判讀與衛教內容】',
+    '您好，我正在做一個給自己和家人用的健康紀錄 App（免費、沒有廣告，資料存在使用者自己的手機）。App 會依照記錄的數值顯示判讀、提醒與衛教，想請您從專業的角度看看門檻和用字是否恰當。',
+    '',
+    `附件是從 App 程式自動產生的審閱清單（v${data.version}），內容包括：`,
+    '・血壓、血糖、體溫、心率等每次記錄後的判讀門檻，以及 722 居家量血壓',
+    '・照顧家人的提醒條件（漏藥、危急數值、多天沒紀錄）與服藥提醒規則',
+    '・每月健康建議的觸發條件與引用的指引',
+    `・${labCount} 個檢驗項目的參考值與臨床意義`,
+    `・復健的 ${data.red.length} 個紅旗、${data.yellow.length} 個黃旗，以及 ${data.tests.length} 項評估與功能測試的參考值（含關節活動度）`,
+    '',
+    '每一列勾「同意」或「修改」即可，修改時寫下建議的數值或文字與依據。不用全部看完，只看您專長的部分也非常有幫助；紙本勾選後拍照，或直接回覆文字都可以。',
+    '',
+    'App 網頁版（可以直接打開試用）：',
+    'https://1120yg-allen.github.io/fly-fly/health-tracker/',
+    '',
+    '非常感謝您撥冗協助！',
+    '',
+  ].join('\n'));
+
   // 可列印的 PDF（A4，給審閱者紙本勾選）
   const { marked } = require('marked');
   const html = `<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><style>
