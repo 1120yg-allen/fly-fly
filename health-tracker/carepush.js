@@ -4,7 +4,8 @@
  * 一般的照顧提醒（care.js）要打開 App 才會判斷。開啟即時通知後：
  *   1. 照顧者的手機（瀏覽器或加入主畫面的網頁版）向推播服務註冊，把「推播位址與加密金鑰」存進要關心的成員資料
  *      （成員資料在雲端同步裡，是端對端加密的）
- *   2. 任何一台同步的裝置在同步完成後，算出接下來 24 小時「如果漏藥就要通知」的時間點，以及剛記錄的危急數值，
+ *   2. 任何一台同步的裝置在同步完成後，算出接下來 72 小時「如果漏藥就要通知」的時間點、剛記錄的危急數值，
+ *      以及「好幾天沒有任何紀錄」的保險通知（所有裝置都沒開 App、沒同步時，伺服器仍會在那個時間提醒照顧者），
  *      把通知內容用照顧者的金鑰加密（RFC 8291），交給同步伺服器在時間到時送出；記錄「已服用」後重新同步就會取消
  *   3. 伺服器與推播服務都看不到通知內容
  * 手機 App（Capacitor）沒有網頁推播，需要另外設定 Firebase／APNs，目前不支援；照顧者可以用網頁版開啟。
@@ -78,9 +79,10 @@ const CarePush = (() => {
     for (const p of live('profiles')) {
       const others = (p.careSubs || []).filter((s) => s.id !== id);
       const next = subJson && cfg.watch.includes(p.id)
-        ? [...others, { id, endpoint: subJson.endpoint, p256dh: subJson.keys.p256dh, auth: subJson.keys.auth, label: deviceLabel(), missedHours: cfg.missedHours || 2 }]
+        ? [...others, { id, endpoint: subJson.endpoint, p256dh: subJson.keys.p256dh, auth: subJson.keys.auth, label: deviceLabel(), missedHours: cfg.missedHours, idleDays: cfg.idleDays }]
         : others;
-      const same = JSON.stringify(next.map((s) => [s.id, s.endpoint, s.missedHours])) === JSON.stringify((p.careSubs || []).map((s) => [s.id, s.endpoint, s.missedHours]));
+      const sig = (list) => JSON.stringify(list.map((s) => [s.id, s.endpoint, s.missedHours, s.idleDays]));
+      const same = sig(next) === sig(p.careSubs || []);
       if (!same) upsert('profiles', { ...p, careSubs: next });
     }
   }
@@ -119,25 +121,39 @@ const CarePush = (() => {
     } catch { /* 忽略 */ }
   }
 
-  /** 算出要預定的通知：每位有照顧者的成員、接下來 24 小時的服藥時段（還沒記錄），以及 30 分鐘內的危急數值 */
+  const HORIZON = 72 * 3600e3; // 預定未來 72 小時的漏藥通知：所有裝置都 3 天沒同步，才會漏掉
+  /** 算出要預定的通知：每位有照顧者的成員、接下來 72 小時的服藥時段（還沒記錄）、30 分鐘內的危急數值，以及多天沒紀錄的保險通知 */
   async function buildJobs(now = Date.now()) {
     const scheduled = [], immediate = [];
     const today = dateKey(new Date(now));
     for (const p of live('profiles')) {
       const subs = (p.careSubs || []).filter((s) => s.endpoint && s.p256dh && s.auth);
       if (!subs.length) continue;
-      const slots = [addDays(today, -1), today, addDays(today, 1)].flatMap((d) => doseSlots(d, p.id));
+      const slots = [-1, 0, 1, 2, 3].flatMap((n) => doseSlots(addDays(today, n), p.id));
+      // 最後一次有紀錄的時間（任何裝置記的都算；同步過來就會更新）
+      const lastActive = ['entries', 'doses', 'rehab', 'exlogs'].reduce((m, c) => live(c).reduce((mm, r) => (r.profileId === p.id && r.updatedAt > mm ? r.updatedAt : mm), m), 0);
       for (const sub of subs) {
-        const hours = sub.missedHours || 2;
+        const hours = sub.missedHours ?? 2;
         for (const s of slots) {
           if (s.log) continue;
           const due = slotDate(s.date, s.time).getTime();
           const at = due + hours * 3600e3;
-          if (due < (Date.parse(s.med.createdAt) || 0) || at < now - 6 * 3600e3 || at > now + 24 * 3600e3) continue;
+          if (!hours || due < (Date.parse(s.med.createdAt) || 0) || at < now - 6 * 3600e3 || at > now + HORIZON) continue;
           scheduled.push({
             id: `dose:${s.id}:${sub.id}`, endpoint: sub.endpoint, at,
             body: await encrypt(sub, { title: `💊 ${p.name}：${s.time} 的${s.med.name}還沒有記錄`, body: `預定時間過了 ${hours} 小時，打個電話關心一下吧`, tag: `care:dose:${s.id}`, data: { view: 'home', profileId: p.id } }),
           });
+        }
+        // 保險通知：最後一次紀錄之後 N 天都沒有新紀錄（可能沒記，也可能手機沒開、沒網路）
+        const idle = sub.idleDays ?? 3;
+        if (idle && lastActive) {
+          const at = Math.max(lastActive + idle * 864e5, now);
+          if (at < now + 30 * 864e5) {
+            scheduled.push({
+              id: `idle:${p.id}:${lastActive}:${sub.id}`, endpoint: sub.endpoint, at, urgency: 'normal',
+              body: await encrypt(sub, { title: `🕒 ${p.name}：已經 ${idle} 天沒有任何紀錄`, body: '可能忘了記錄，也可能手機沒開或沒有網路，打個電話問候一下吧', tag: `care:idle:${p.id}`, data: { view: 'home', profileId: p.id } }),
+            });
+          }
         }
         for (const e of live('entries')) {
           if (e.profileId !== p.id) continue;

@@ -154,6 +154,22 @@ module.exports = {
     assert.deepEqual(p.errors, []);
   },
 
+  async '極端的日期寫法：年月日、全形數字、不存在的日期、未來的日期'({ browser, base }) {
+    const p = await newPage(browser, base);
+    // 用陣列比較（物件裡像數字的鍵會被排到最前面，順序不可靠）
+    const r = await p.evaluate(() => {
+      const future = dateKey(new Date(Date.now() + 3 * 864e5)).replace(/-/g, '');
+      return ['113年05月15日', '民國１１３年５月１５日', '2024年5月15日', '113/5/15', '0991231', '1130230', '20240231', '113/13/01',
+        future, '1231', '', null, '2024-05-15T08:30:00', '99/2/29', '113/2/29'].map((v) => nhiDate(v));
+    });
+    assert.deepEqual(r, ['2024-05-15', '2024-05-15', '2024-05-15', '2024-05-15', '2010-12-31', null, null, null,
+      null, null, null, null, '2024-05-15', null, '2024-02-29']);
+    // 用年月日寫法的檔案也能匯入
+    const x = await p.evaluate(() => parseHealthBank(JSON.stringify([{ 日期: '113年05月15日', 項目: '總膽固醇', 結果: '212' }])).reports);
+    assert.deepEqual(x.map((y) => [y.date, y.values.TCHO]), [['2024-05-15', 212]]);
+    assert.deepEqual(p.errors, []);
+  },
+
   async '不是健康存摺的檔案時說明原因'({ browser, base }) {
     const p = await newPage(browser, base);
     const file = path.join(os.tmpdir(), `nhi-bad-${Date.now()}.json`);

@@ -30,6 +30,26 @@ module.exports = {
     assert.deepEqual(p.errors, []);
   },
 
+  async '極端的輸入：特殊符號、很長的字串、只有空白、全形英文'({ browser, base }) {
+    const p = await newPage(browser, base);
+    const r = await p.evaluate(async () => {
+      const t0 = performance.now();
+      const res = {
+        regex: (await suggestDrugs('(.*[')).length,
+        long: (await suggestDrugs('a'.repeat(5000))).length,
+        spaces: (await suggestDrugs('    ')).length,
+        one: (await suggestDrugs('a')).length,
+        fullwidth: (await suggestDrugs('ＡＳＰＩＲＩＮ'.normalize('NFKC'))).length,
+      };
+      res.ms = performance.now() - t0;
+      return res;
+    });
+    assert.deepEqual({ ...r, ms: 0 }, { regex: 0, long: 0, spaces: 0, one: 0, fullwidth: r.fullwidth, ms: 0 });
+    assert.ok(r.fullwidth >= 5);
+    assert.ok(r.ms < 3000, `${r.ms} ms`);
+    assert.deepEqual(p.errors, []);
+  },
+
   async '沒有藥品資料檔時仍有常見名稱'({ browser, base }) {
     const p = await newPage(browser, base, { blockSW: true });
     await p.route('**/drug-names.json', (r) => r.fulfill({ status: 404, body: '' }));

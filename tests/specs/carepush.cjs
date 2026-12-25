@@ -176,10 +176,12 @@ module.exports = {
       const pending = () => JSON.parse(fs.readFileSync(path.join(srv.dataDir, fs.readdirSync(srv.dataDir).find((f) => f.endsWith('.push.json'))), 'utf8')).jobs;
       const before = pending().length;
       assert.ok(before >= 1, '要有預定的通知');
-      await p.evaluate(() => { for (const d of [addDays(dateKey(new Date()), -1), dateKey(new Date()), addDays(dateKey(new Date()), 1)]) for (const s of doseSlots(d, 'mom')) logDose(s, 'taken'); });
+      await p.evaluate(() => { for (let n = -1; n <= 3; n++) for (const s of doseSlots(addDays(dateKey(new Date()), n), 'mom')) logDose(s, 'taken'); });
       await p.evaluate(() => Sync.syncNow());
       await p.waitForTimeout(300);
-      assert.equal(pending().length, 0, '已服用後不應再有預定的通知');
+      // 只剩「多天沒紀錄」的保險通知（排在最後一次紀錄的 3 天後）
+      assert.deepEqual(pending().map((j) => j.id.split(':')[0]), ['idle'], '已服用後不應再有漏藥通知');
+      assert.ok(pending()[0].at > Date.now() + 2.9 * 864e5);
 
       // 關閉即時通知：從成員資料移除
       await p.click('#btn-care-push');
@@ -190,6 +192,37 @@ module.exports = {
       srv.stop();
       push.close();
     }
+  },
+
+  async '排程的邊界：不提醒漏藥、72 小時內的時段、多天沒紀錄的保險通知、缺金鑰的位址'({ browser, base }) {
+    const p = await newPage(browser, base);
+    const r = receiver();
+    const out = await p.evaluate(async (sub) => {
+      const now = Date.now();
+      const in2days = new Date(now + 50 * 3600e3);
+      const hhmm = (d) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+      upsert('profiles', { id: 'mom', name: '媽媽', avatar: '👵', updatedAt: now });
+      upsert('meds', { id: 'mm', profileId: 'mom', name: '藥', times: [hhmm(in2days)], days: [0, 1, 2, 3, 4, 5, 6], active: true, createdAt: new Date(now - 864e5).toISOString() });
+      upsert('entries', { id: 'w', profileId: 'mom', type: 'weight', time: toLocalInput(new Date(now - 864e5)), values: { weight: 60 } });
+      const lastActive = getById('entries', 'w').updatedAt;
+      const base = { id: 'c1', endpoint: 'https://fcm.googleapis.com/x', ...sub };
+      const run = async (subs) => { upsert('profiles', { ...getById('profiles', 'mom'), careSubs: subs }); return (await CarePush.buildJobs(now)).scheduled.map((j) => ({ id: j.id.split(':')[0], at: j.at })); };
+      return {
+        normal: await run([{ ...base, missedHours: 2, idleDays: 3 }]),
+        noMissed: await run([{ ...base, missedHours: 0, idleDays: 3 }]),
+        noIdle: await run([{ ...base, missedHours: 2, idleDays: 0 }]),
+        noKeys: await run([{ id: 'c2', endpoint: 'https://fcm.googleapis.com/y', missedHours: 2 }]),
+        lastActive, now,
+      };
+    }, r.sub);
+    const dose = out.normal.filter((j) => j.id === 'dose');
+    assert.ok(dose.some((j) => j.at > out.now + 48 * 3600e3), '2 天後的時段也要預定（72 小時內）');
+    const idle = out.normal.find((j) => j.id === 'idle');
+    assert.equal(idle.at, out.lastActive + 3 * 864e5);
+    assert.ok(!out.noMissed.some((j) => j.id === 'dose'), '選「不提醒漏藥」時不能排漏藥通知');
+    assert.ok(!out.noIdle.some((j) => j.id === 'idle'));
+    assert.deepEqual(out.noKeys, []);
+    assert.deepEqual(p.errors, []);
   },
 
   async '手機 App 與不支援的瀏覽器顯示說明'({ browser, base }) {

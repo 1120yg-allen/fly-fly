@@ -18,13 +18,16 @@
 
 /** 民國或西元日期 → 'YYYY-MM-DD'；不是合理的日期時回傳 null */
 function nhiDate(v) {
-  const s = String(v ?? '').trim();
+  // 全形數字轉半形；「民國113年5月15日」「2024年5月15日」也接受
+  const s = String(v ?? '').normalize('NFKC').trim().replace(/^民國\s*/, '');
   let y, m, d;
-  let r = /^(\d{3})(\d{2})(\d{2})$/.exec(s) || /^(\d{2,3})[/.-](\d{1,2})[/.-](\d{1,2})(?:\s|$)/.exec(s);
+  let r = /^(\d{3})(\d{2})(\d{2})$/.exec(s) || /^(\d{2,3})[/.-](\d{1,2})[/.-](\d{1,2})(?:\s|$)/.exec(s) || /^(\d{2,3})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日?/.exec(s);
   if (r) { [y, m, d] = [Number(r[1]) + 1911, Number(r[2]), Number(r[3])]; }
-  else if ((r = /^((?:19|20)\d{2})[/.-]?(\d{1,2})[/.-]?(\d{1,2})(?:[\sT]|$)/.exec(s))) { [y, m, d] = [Number(r[1]), Number(r[2]), Number(r[3])]; }
+  else if ((r = /^((?:19|20)\d{2})[/.-]?(\d{1,2})[/.-]?(\d{1,2})(?:[\sT]|$)/.exec(s) || /^((?:19|20)\d{2})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日?/.exec(s))) { [y, m, d] = [Number(r[1]), Number(r[2]), Number(r[3])]; }
   else return null;
-  if (y < 1950 || m < 1 || m > 12 || d < 1 || d > 31) return null;
+  // 要是真的存在的日期（2 月 30 日之類的不算），而且不能是未來
+  const dt = new Date(y, m - 1, d);
+  if (y < 1950 || dt.getFullYear() !== y || dt.getMonth() !== m - 1 || dt.getDate() !== d) return null;
   const key = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
   return key <= dateKey(new Date()) ? key : null;
 }
