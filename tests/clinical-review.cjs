@@ -170,5 +170,34 @@ const CHECK = '☐ 同意　☐ 修改';
   L.push('', '## 11. 其他意見', '', '（請寫下任何需要補充、刪除或改寫的內容）', '', '');
   fs.mkdirSync(path.dirname(OUT), { recursive: true });
   fs.writeFileSync(OUT, L.join('\n'));
+
+  // 可列印的 PDF（A4，給審閱者紙本勾選）
+  const { marked } = require('marked');
+  const html = `<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><style>
+    @page { size: A4; margin: 14mm 12mm; }
+    body { font-family: "Noto Sans CJK TC", "Noto Sans TC", "PingFang TC", sans-serif; font-size: 9.5pt; line-height: 1.5; color: #1f2933; }
+    h1 { font-size: 18pt; margin: 0 0 4mm; color: #0f766e; }
+    h2 { font-size: 13pt; margin: 6mm 0 2mm; color: #0f766e; break-after: avoid; }
+    h3 { font-size: 11pt; margin: 4mm 0 2mm; break-after: avoid; }
+    table { width: 100%; border-collapse: collapse; margin: 2mm 0 3mm; }
+    th, td { border: 0.3mm solid #cbd2d9; padding: 1.2mm 1.6mm; vertical-align: top; text-align: left; }
+    th { background: #eef4f3; }
+    tr { break-inside: avoid; }
+    td:last-child, th:last-child { white-space: nowrap; width: 1%; }
+    code { font-size: 8.5pt; background: #f1f3f5; padding: 0 1mm; border-radius: 1mm; }
+    p, li { orphans: 3; widows: 3; }
+  </style></head><body>${marked.parse(L.join('\n'))}</body></html>`;
+  await (async () => {
+    const b = await loadPlaywright().chromium.launch();
+    const pg = await b.newPage();
+    await pg.setContent(html);
+    await pg.pdf({
+      path: OUT.replace(/\.md$/, '.pdf'), format: 'A4', printBackground: true, displayHeaderFooter: true,
+      headerTemplate: '<span></span>',
+      footerTemplate: `<div style="font-size:7pt;width:100%;text-align:center;color:#888">健康紀錄 App 臨床審閱清單（v${data.version}）　第 <span class="pageNumber"></span> / <span class="totalPages"></span> 頁</div>`,
+      margin: { top: '14mm', bottom: '16mm', left: '12mm', right: '12mm' },
+    });
+    await b.close();
+  })();
   console.log(`已產生 ${path.relative(process.cwd(), OUT)}（${data.labs.reduce((n, c) => n + c.items.length, 0)} 個檢驗項目、${data.red.length} 個紅旗、${data.yellow.length} 個黃旗、${data.tests.length} 個測試）`);
 })().catch((e) => { console.error(e); process.exit(1); });

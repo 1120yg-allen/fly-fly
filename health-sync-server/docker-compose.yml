@@ -1,0 +1,32 @@
+# 用自己的網域對外提供 HTTPS（Caddy 自動申請憑證）
+#   1. 把網域（例如 health.example.com）的 DNS A 記錄指到這台主機，開放 80、443 埠
+#   2. 在這個資料夾執行：  DOMAIN=health.example.com docker compose up -d
+#   3. 手機打開 https://health.example.com，在「設定 → 資料儲存方式」選雲端同步
+# 資料存在 docker volume「health-data」（含 VAPID 金鑰），請定期備份：
+#   docker run --rm -v health-sync-server_health-data:/data -v "$PWD":/backup alpine tar czf /backup/health-data.tgz -C /data .
+services:
+  sync:
+    build:
+      context: ..
+      dockerfile: health-sync-server/Dockerfile
+    restart: unless-stopped
+    environment:
+      PUSH_SUBJECT: ${PUSH_SUBJECT:-https://github.com/1120yg-allen/fly-fly}
+    volumes:
+      - health-data:/data
+  caddy:
+    image: caddy:2.8.4-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN:?請設定 DOMAIN，例如 DOMAIN=health.example.com}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    depends_on:
+      - sync
+volumes:
+  health-data:
+  caddy-data:

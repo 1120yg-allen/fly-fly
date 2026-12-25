@@ -54,7 +54,7 @@ Apple 只允許從 App Store／TestFlight 或「用 Apple ID 簽章」的方式�
 
 Android 只允許**同一把金鑰簽章**的新版覆蓋安裝。為了讓每次自動編譯的 APK 都能直接更新，repo 裡放了一把共用測試金鑰 `android/app/shared-dev.keystore`（密碼 `healthtracker`）。
 
-⚠️ 這把金鑰是公開的，任何人都能用它簽出「看起來是同一個 App」的 APK。家人自用沒有問題，但**只從本 repo 的 Releases 下載安裝**。若要正式使用或上架 Google Play，請換成你自己的私人金鑰：
+⚠️ 這把金鑰是公開的，任何人都能用它簽出「看起來是同一個 App」的 APK。家人自用沒有問題，但**只從本 repo 的 Releases 下載安裝**。若要正式使用或上架 Google Play，請換成你自己的私人金鑰。**最簡單的方式**：在你自己的電腦執行 `bash scripts/setup-android-signing.sh`（Windows：`scripts/setup-android-signing.ps1`），會自動完成下面 1、2 步並提醒你備份。手動設定：
 
 1. 產生金鑰（只做一次，請妥善保存，遺失後就無法更新 App）：
    ```bash

@@ -2,6 +2,15 @@
 
 目標：上架前找 12～20 位真實使用者，在自己的手機上用 2 週，找出自動測試抓不到的問題（通知、相機、真實的健康資料、長輩的操作習慣）。Google Play 個人開發者帳號正式上架前，本來就要求 **至少 12 位測試人員連續封閉測試 14 天**，這個試用可以一起完成。
 
+## 快速開始（照順序做）
+
+1. **先換成你自己的 Android 簽章金鑰**（邀請試用者之前做，之後就不用請大家重裝）：在你自己的電腦執行
+   `bash health-mobile/scripts/setup-android-signing.sh`（Windows：`setup-android-signing.ps1`）。腳本會產生金鑰、存進 GitHub Secrets，並提醒你備份。
+2. **iPhone 要用 TestFlight 的話**（需要 Apple Developer Program，每年 US$99）：下載 App Store Connect API 金鑰後執行
+   `bash health-mobile/scripts/setup-testflight.sh ~/Downloads/AuthKey_XXXX.p8`。沒有開發者帳號時，iPhone 先用網頁版（加入主畫面）。
+3. **發邀請**：[`beta/invite.pdf`](beta/invite.pdf) 可列印（QR code 指向網頁版、Android 最新版與試用指南，App 更新後不用重印），[`beta/invite.png`](beta/invite.png) 和 [`beta/invite-message.txt`](beta/invite-message.txt) 可以直接傳 LINE。重新產生：`cd tests && node beta-invite.cjs`
+4. 試用期間每週看一次回饋，第 14 天請大家回答第 4 節的問題。
+
 ## 1. 招募
 
 | 對象 | 人數 | 為什麼 |

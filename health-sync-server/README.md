@@ -28,16 +28,41 @@ node server.js
 
 ## 部署到網路上（讓手機使用）
 
-瀏覽器只在 **HTTPS** 或 localhost 下提供加密功能，所以對外必須使用 HTTPS。常見做法：
+瀏覽器只在 **HTTPS** 或 localhost 下提供加密功能與推播通知，所以對外必須使用 HTTPS。選一種最適合你的方式：
 
-- **Caddy 反向代理**（自動申請憑證）：
-  ```
-  health.example.com {
-      reverse_proxy localhost:8787
-  }
-  ```
-- **家中電腦＋ Tailscale**：`tailscale serve --bg 8787`，家人的手機加入同一個 tailnet 即可使用
-- 任何能跑 Node.js 的主機（VPS、Fly.io、Render 等），記得把 `DATA_DIR` 放在持久化的磁碟
+### 方式 A：家裡的電腦＋ Tailscale Funnel（免費、不用買網域，最簡單）
+
+適合家人自己用。電腦要一直開著（或用不關機的迷你電腦、NAS）。
+
+1. 在電腦上安裝 [Node.js 22](https://nodejs.org/) 與 [Tailscale](https://tailscale.com/download)，登入 Tailscale
+2. 啟動伺服器（在這個資料夾）：`node server.js`（要開機自動啟動，可以用方式 B 的 Docker，或 Windows 的工作排程器、macOS 的 launchd）
+3. 對外開放 HTTPS：`tailscale funnel --bg 8787`，畫面會顯示網址，例如 `https://家裡電腦.tail1234.ts.net`
+4. 家人的手機打開這個網址就能使用 App；在「設定 → 資料儲存方式」選「雲端同步」，伺服器網址會自動帶入，大家用**同一組同步帳號與密碼**
+
+### 方式 B：自己的網域＋ Docker（VPS、NAS、家用伺服器）
+
+[`docker-compose.yml`](docker-compose.yml) 會啟動同步伺服器與 [Caddy](https://caddyserver.com/)（自動申請、更新 HTTPS 憑證）：
+
+1. 把網域（例如 `health.example.com`）的 DNS A 記錄指到這台主機，開放 80、443 埠
+2. 在這個資料夾執行：`DOMAIN=health.example.com docker compose up -d`
+3. 打開 `https://health.example.com` 使用 App
+4. 定期備份資料（含即時通知的 VAPID 金鑰）：
+   ```bash
+   docker run --rm -v health-sync-server_health-data:/data -v "$PWD":/backup alpine tar czf /backup/health-data.tgz -C /data .
+   ```
+
+只要 Docker、不需要 Caddy 時（例如前面已經有反向代理）：
+```bash
+# 在 repo 根目錄
+docker build -f health-sync-server/Dockerfile -t health-sync .
+docker run -d --restart unless-stopped -p 8787:8787 -v health-data:/data health-sync
+```
+
+### 方式 C：其他雲端主機
+
+任何能跑 Docker 或 Node.js 的主機都可以（Fly.io、Render、Railway、GCP、AWS…）。注意兩件事：資料夾（`DATA_DIR`，Docker 映像檔裡是 `/data`）一定要放在**持久化的磁碟**，否則重新部署會遺失資料；以及對外要有 HTTPS。
+
+> 每次推送程式碼，GitHub Actions 的「同步伺服器」會實際建置 Docker 映像檔並啟動測試（API、App 網頁、即時通知金鑰、重新啟動後資料仍在、以非 root 身分執行）。
 
 ## API
 

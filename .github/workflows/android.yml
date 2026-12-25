@@ -70,7 +70,10 @@ jobs:
           ./gradlew assembleRelease --no-daemon --stacktrace
 
       - name: 整理檔案
-        run: cp android/app/build/outputs/apk/release/app-release.apk "health-tracker-${{ github.run_number }}.apk"
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk "health-tracker-${{ github.run_number }}.apk"
+          # 固定檔名的副本：試用邀請卡上的 QR code 一直指向最新版
+          cp android/app/build/outputs/apk/release/app-release.apk health-tracker.apk
 
       - uses: actions/upload-artifact@v4
         with:
@@ -100,7 +103,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete android-latest --yes --cleanup-tag || true
-          gh release create android-latest health-tracker-*.apk \
+          gh release create android-latest health-tracker-*.apk health-tracker.apk \
             --prerelease \
             --target "$GITHUB_SHA" \
             --title "健康紀錄 Android 版（第 ${{ github.run_number }} 版）" \

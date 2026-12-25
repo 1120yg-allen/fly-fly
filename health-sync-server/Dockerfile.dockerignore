@@ -1,0 +1,7 @@
+# 建置時只需要 health-sync-server/server.js 與 health-tracker/
+.git
+**/node_modules
+tests
+health-mobile
+docs
+health-sync-server/data

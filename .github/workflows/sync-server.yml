@@ -1,0 +1,45 @@
+name: 同步伺服器
+
+# 建置同步伺服器的 Docker 映像檔並實際啟動測試：API、App 網頁、即時通知金鑰、重新啟動後資料仍在
+on:
+  push:
+    branches: [main, claude/health-info-tracking-app-w5cf5u]
+    paths:
+      - 'health-sync-server/**'
+      - '.github/workflows/sync-server.yml'
+  workflow_dispatch:
+
+jobs:
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 建置映像檔
+        run: docker build -f health-sync-server/Dockerfile -t health-sync .
+
+      - name: 啟動並測試
+        run: |
+          set -e
+          docker run -d --name hs -p 8787:8787 -v hsdata:/data health-sync
+          for i in $(seq 1 30); do curl -sf localhost:8787/api/health && break; sleep 1; done
+          echo
+          curl -sf localhost:8787/api/health | grep -q '"push":true'
+          curl -sf localhost:8787/ | grep -q '健康紀錄'
+          curl -sf localhost:8787/version.js | grep -q APP_VERSION
+          KEY1=$(curl -sf localhost:8787/api/push/key | python3 -c 'import sys,json;print(json.load(sys.stdin)["publicKey"])')
+          python3 -c "import base64,sys;k='$KEY1';assert len(base64.urlsafe_b64decode(k+'='*(-len(k)%4)))==65"
+          ID=$(printf 'a%.0s' $(seq 64)); TOKEN=$(printf 'b%.0s' $(seq 64))
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X PUT localhost:8787/api/vault/$ID -H "Authorization: Bearer $TOKEN" -H 'If-Match: 0' -H 'Content-Type: application/json' -d '{"iv":"x","ct":"y"}')" = 201
+          test "$(docker exec hs id -u)" != 0 || { echo "不應以 root 執行"; exit 1; }
+          # 重新啟動後：資料與 VAPID 金鑰都要保留
+          docker restart hs
+          for i in $(seq 1 30); do curl -sf localhost:8787/api/health >/dev/null && break; sleep 1; done
+          curl -sf localhost:8787/api/vault/$ID -H "Authorization: Bearer $TOKEN" | grep -q '"version":1'
+          test "$(curl -sf localhost:8787/api/push/key | python3 -c 'import sys,json;print(json.load(sys.stdin)["publicKey"])')" = "$KEY1"
+          for i in $(seq 1 40); do [ "$(docker inspect -f '{{.State.Health.Status}}' hs)" = healthy ] && break; sleep 2; done
+          test "$(docker inspect -f '{{.State.Health.Status}}' hs)" = healthy
+          echo "全部通過"
+
+      - name: 檢查 docker-compose 設定
+        run: DOMAIN=health.example.com docker compose -f health-sync-server/docker-compose.yml config -q
